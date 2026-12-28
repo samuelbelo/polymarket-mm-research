@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>polymarket-mm · painel</title>
+<link rel="icon" href="data:,">
+<script nonce="__NONCE__" src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"
+  integrity="sha384-pPi0zxBAoDu6+JXW/C68UZLvBUUtU+7zonhif43rqj7pxsGyqyqzcian2Rj37Rss"
+  crossorigin="anonymous" defer></script>
+<style>
+:root {
+  --plane: #0b0d10; --surface: #14171c; --raised: #1b1f26; --hair: rgba(255,255,255,.08);
+  --grid: #262b33; --axis: #3d4450; --ink: #ebe8e1; --ink-2: #a1a7b1; --ink-3: #6d7480;
+  --accent: #f2b84b; --accent-wash: rgba(242,184,75,.10);
+  --bid: #338ced; --ask: #e76624; --mid: #00a888; --spread: #9887ef; --competing: #e24d8b;
+  --good: #0aac23; --warn: #fbb315; --crit: #dc3c3d; --trade: #8d939d;
+  --mono: "SF Mono", ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.45 var(--sans); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.num, td.n, th.n { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.dim { color: var(--ink-3); } .sub { display: block; font-size: 11px; color: var(--ink-3); }
+
+header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--s3) var(--s5); padding: var(--s3) var(--s5); background: rgba(11,13,16,.92);
+  backdrop-filter: blur(8px); border-bottom: 1px solid var(--hair); }
+.brand { font: 600 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.brand b { color: var(--accent); font-weight: 600; }
+.brand small { margin-left: var(--s2); padding: 1px 6px; border: 1px solid var(--hair);
+  border-radius: 3px; font-size: 10px; color: var(--ink-2); letter-spacing: .06em; }
+.state { display: flex; align-items: center; gap: var(--s2); font: 600 12px var(--mono);
+  letter-spacing: .08em; text-transform: uppercase; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); }
+.state.active { color: #53c556; } .state.active .dot { background: var(--good); }
+.state.stopped { color: #f08080; } .state.stopped .dot { background: var(--crit); border-radius: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .state.active .dot { animation: pulse 2s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(10,172,35,.55); } 100% { box-shadow: 0 0 0 9px rgba(10,172,35,0); } }
+}
+.facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; flex-basis: 100%; order: 3; }
+.facts div { min-width: 0; }
+.facts dt { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.facts dd { margin: 0; font: 13px var(--mono); white-space: nowrap; }
+#autorefresh { margin-left: auto; }
+.toggle { display: inline-flex; align-items: center; gap: var(--s2); padding: 6px 12px; cursor: pointer;
+  background: transparent; border: 1px solid var(--hair); border-radius: 999px; font: 12px var(--mono);
+  color: var(--ink-2); transition: background-color .15s, border-color .15s, color .15s; }
+.toggle::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; }
+.toggle:hover { border-color: var(--ink-3); color: var(--ink); }
+.toggle[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
+.toggle[aria-pressed="true"]::before { background: currentColor; }
+
+main { padding: var(--s4) var(--s5) var(--s6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+#error { padding: var(--s3) var(--s4); border: 1px solid var(--crit); border-left-width: 3px;
+  background: rgba(220,60,61,.08); font: 13px var(--mono); }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3) var(--s4); }
+.field { display: grid; gap: var(--s1); font-size: 10px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ink-3); }
+.field input { width: 104px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--hair);
+  border-radius: 4px; font: 13px var(--mono); }
+.field input[type="search"] { width: 220px; font-family: var(--sans); }
+.field input:hover { border-color: var(--axis); } .field input:disabled { opacity: .4; }
+.seg { display: inline-flex; border: 1px solid var(--hair); border-radius: 4px; overflow: hidden; }
+.seg button { padding: 6px 10px; background: var(--surface); border: 0; border-left: 1px solid var(--hair);
+  font: 13px var(--mono); color: var(--ink-2); cursor: pointer; }
+.seg button:first-child { border-left: 0; } .seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); }
+#count { margin-left: auto; font: 12px var(--mono); color: var(--ink-2); text-align: right; }
+
+.tablewrap { max-height: 46vh; min-height: 180px; overflow: auto; background: var(--surface);
+  border: 1px solid var(--hair); border-radius: 6px; }
+.busy { opacity: .55; transition: opacity .2s; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 7px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--hair); }
+th { vertical-align: bottom; }
+th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--raised); font-weight: 500; }
+th button, th > span { display: block; width: 100%; padding: 8px 10px; background: none; border: 0;
+  text-align: inherit; font-size: 10px; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-2); white-space: normal; }
+th button { cursor: pointer; } th button:hover { color: var(--ink); }
+th[aria-sort] button { color: var(--accent); }
+th[aria-sort="ascending"] button::after { content: "\00a0▲"; } th[aria-sort="descending"] button::after { content: "\00a0▼"; }
+.n, th.n button { text-align: right; }
+tbody tr { cursor: pointer; transition: background-color .12s; }
+tbody tr:hover { background: var(--raised); }
+tbody tr[aria-selected="true"] { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
+td.q { width: 100%; }
+.qwrap { display: grid; min-width: 250px; }
+.qwrap strong, .qwrap > span { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.qwrap > span { font-size: 11px; }
+.chip { display: inline-block; margin: 0 6px 0 0; padding: 0 6px; border: 1px solid var(--hair);
+  border-radius: 3px; font: 10px/16px var(--mono); letter-spacing: .04em; color: var(--ink-2); }
+.chip.candidate { color: #53c556; border-color: rgba(10,172,35,.5); }
+.chip.risky { color: #f08080; border-color: rgba(220,60,61,.55); }
+.chip.neutral { color: var(--warn); border-color: rgba(251,179,21,.4); }
+td a { display: inline-block; padding: 2px 8px; border: 1px solid var(--hair); border-radius: 4px;
+  color: var(--ink-2); text-decoration: none; font-family: var(--mono); }
+td a:hover { color: var(--accent); border-color: var(--accent); }
+.empty { padding: var(--s6) var(--s5); text-align: center; color: var(--ink-2); }
+
+#detail h2 { margin: 0 0 var(--s1); font: 600 22px/1.2 var(--sans); letter-spacing: -.01em; }
+.dhead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s3); margin-bottom: var(--s4);
+  padding-top: var(--s4); border-top: 2px solid var(--accent); }
+.dhead > div { flex: 1; min-width: 260px; }
+.dgrid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s4); align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--hair); border-radius: 6px; padding: var(--s3) var(--s4); }
+.panel + .panel { margin-top: var(--s4); }
+.panel h3 { margin: 0 0 var(--s2); font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.chart { width: 100%; height: 340px; }
+.hint { margin: var(--s2) 0 0; font-size: 11px; color: var(--ink-3); }
+.hero { border-left: 3px solid var(--accent); }
+.hero .big { font: 600 40px/1.05 var(--mono); letter-spacing: -.02em; }
+.hero .big small { font-size: 15px; font-weight: 400; color: var(--ink-2); }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 5px var(--s3); margin: 0; font-size: 13px; }
+.kv dt { color: var(--ink-2); } .kv dd { margin: 0; text-align: right; font-family: var(--mono); }
+.note { margin: var(--s2) 0 0; font-size: 12px; color: var(--ink-2); }
+footer { padding: 0 var(--s5) var(--s5); font: 11px var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+@media (max-width: 980px) {
+  .dgrid { grid-template-columns: 1fr; } #count { margin-left: 0; text-align: left; }
+  header, main { padding-left: var(--s3); padding-right: var(--s3); }
+  .field input[type="search"] { width: 160px; }
+  .facts { gap: var(--s2) var(--s5); } .facts dd { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">polymarket<b>-mm</b><small>somente leitura</small></div>
+  <div id="state" class="state" role="status"><span class="dot"></span><span id="state-text">carregando</span></div>
+  <dl class="facts">
+    <div><dt>Último snapshot</dt><dd id="f-snap">–</dd></div>
+    <div><dt>Mercados monitorados</dt><dd id="f-mon">–</dd></div>
+    <div><dt>Reconexões 24h</dt><dd id="f-rec">–</dd></div>
+    <div><dt>Último scan</dt><dd id="f-scan">–</dd></div>
+    <div><dt>Relatório</dt><dd id="f-report">–</dd></div>
+    <div><dt>Atualizado</dt><dd id="f-upd">–</dd></div>
+  </dl>
+  <button id="autorefresh" class="toggle" type="button" aria-pressed="true">Auto 10s</button>
+</header>
+<main>
+  <div id="error" role="alert" hidden></div>
+  <section aria-label="Ranking de mercados">
+    <form class="filters" id="filters">
+      <label class="field">Capital US$<input id="capital" type="number" min="1" step="10" inputmode="decimal"></label>
+      <div class="field">Janela<div class="seg" id="hours" role="group" aria-label="Janela de horas"></div></div>
+      <div class="field">Filtros Top N<button id="wide" class="toggle" type="button" aria-pressed="false">include wide</button></div>
+      <label class="field">Vol 24h mín<input id="minvol" type="number" min="0" step="100" placeholder="padrão"></label>
+      <label class="field">Spread máx ×<input id="maxmult" type="number" min="0.1" step="0.5" placeholder="padrão"></label>
+      <label class="field">Busca<input id="q" type="search" placeholder="pergunta ou slug"></label>
+      <div id="count" aria-live="polite"></div>
+    </form>
+    <div class="tablewrap" id="tablewrap" style="margin-top:12px">
+      <table id="ranking"><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table>
+      <div class="empty" id="empty" hidden></div>
+    </div>
+  </section>
+  <section id="detail" aria-live="polite" hidden>
+    <div class="dhead">
+      <div><h2 id="d-title"></h2><div id="d-meta"></div></div>
+      <button id="d-close" class="toggle" type="button">fechar</button>
+    </div>
+    <div class="dgrid">
+      <div>
+        <div class="panel"><h3>Midpoint, best bid e best ask</h3>
+          <div id="chart-price" class="chart" role="img" aria-label="Midpoint, best bid e best ask ao longo do tempo, com saltos marcados"></div>
+          <p class="hint" id="d-hint"></p></div>
+        <div class="panel"><h3>Spread e liquidez concorrente</h3>
+          <div id="chart-liquidity" class="chart" role="img" aria-label="Spread em centavos e liquidez concorrente em dólares ao longo do tempo"></div></div>
+      </div>
+      <div id="cards"></div>
+    </div>
+  </section>
+</main>
+<footer id="foot"></footer>
+<script nonce="__NONCE__">
+"use strict";
+const REFRESH_MS = 10000;
+const HOUR_PRESETS = [[1, "1h"], [6, "6h"], [24, "24h"], [72, "3d"], [168, "7d"]];
+const VERDICTS = { candidate: "candidato", neutral: "neutro", risky: "arriscado", insufficient_data: "dados insuf." };
+const EXCLUSIONS = { no_competition: "sem concorrência", wide_spread: "spread largo", low_volume: "volume baixo" };
+const REASONS = { below_min_size: "capital abaixo do tamanho mínimo", price_out_of_range: "preço fora da faixa", no_snapshots: "sem snapshots na janela" };
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const nf = (digits) => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const fmt = (v, digits = 2) => (v == null ? "–" : nf(digits).format(v));
+const usd = (v) => {
+  if (v == null) return "–";
+  const a = Math.abs(v);
+  return "$" + (a >= 1e6 ? fmt(v / 1e6, 1) + "M" : a >= 1e4 ? fmt(v / 1e3, 1) + "k" : fmt(v, 2));
+};
+const cents = (v, digits = 1) => (v == null ? "–" : fmt(v * 100, digits) + "¢");
+const expiry = (h) => (h == null ? "–" : h < 48 ? fmt(h, 1) + "h" : fmt(h / 24, 1) + "d");
+const ago = (sec) => {
+  if (sec == null) return "nunca";
+  if (sec < 90) return `há ${Math.max(0, Math.round(sec))}s`;
+  if (sec < 5400) return `há ${Math.round(sec / 60)} min`;
+  return sec < 172800 ? `há ${fmt(sec / 3600, 1)} h` : `há ${fmt(sec / 86400, 1)} d`;
+};
+const clock = (ms) => new Date(ms).toLocaleTimeString("pt-BR");
+function el(tag, props, ...kids) {
+  const node = Object.assign(document.createElement(tag), props || {});
+  for (const kid of kids.flat()) if (kid != null) node.append(kid);
+  return node;
+}
+const rep = (m, key) => (m.report ? m.report[key] : null);
+
+// Sortable columns. get() feeds the sort, cell() the display.
+const COLUMNS = [
+  { key: "rank", label: "#", num: true, get: (m) => m.rank, cell: (m) => (m.rank == null ? "–" : String(m.rank)) },
+  { key: "question", label: "Mercado", get: (m) => m.question.toLowerCase(), cell: marketCell, cls: "q" },
+  { key: "reward", label: "Reward $/dia", num: true, get: (m) => m.reward_daily_usd, cell: (m) => usd(m.reward_daily_usd) },
+  { key: "competing", label: "Competing USD", num: true, get: (m) => m.competing_usd, cell: (m) => usd(m.competing_usd) },
+  { key: "score", label: "Score", num: true, get: (m) => m.score, cell: (m) => fmt(m.score, 4) },
+  { key: "yield", label: "Yield est./dia", num: true, get: (m) => rep(m, "yield_pct"),
+    cell: (m) => (m.report ? [fmt(m.report.yield_pct, 2) + "%", el("span", { className: "sub" }, usd(m.report.reward_daily_usd) + "/dia")] : "–") },
+  { key: "j2", label: "Saltos 2¢", num: true, get: (m) => rep(m, "jumps_2c_60s"), cell: (m) => jumpCell(m, "2c") },
+  { key: "j5", label: "Saltos 5¢", num: true, get: (m) => rep(m, "jumps_5c_60s"), cell: (m) => jumpCell(m, "5c") },
+  { key: "spread", label: "Spread", num: true, get: (m) => m.spread,
+    cell: (m) => [cents(m.spread), el("span", { className: "sub" }, "faixa " + cents(m.max_incentive_spread))] },
+  { key: "vol", label: "Vol 24h", num: true, get: (m) => m.volume_24h_usd, cell: (m) => usd(m.volume_24h_usd) },
+  { key: "expiry", label: "Expira", num: true, get: (m) => m.hours_to_expiry, cell: (m) => expiry(m.hours_to_expiry) },
+  { key: "uptime", label: "Uptime", num: true, get: (m) => rep(m, "uptime_pct"), cell: (m) => (m.report ? fmt(m.report.uptime_pct, 1) + "%" : "–") },
+  { key: "link", label: "Abrir", cell: linkCell },
+];
+function marketCell(m) {
+  const chips = [];
+  if (m.report) chips.push(el("span", { className: "chip " + m.report.verdict }, VERDICTS[m.report.verdict] || m.report.verdict));
+  else chips.push(el("span", { className: "chip" }, "não gravado"));
+  if (m.top_n_exclusion) chips.push(el("span", { className: "chip" }, EXCLUSIONS[m.top_n_exclusion] || m.top_n_exclusion));
+  if (!m.in_scan) chips.push(el("span", { className: "chip" }, "fora do scan"));
+  return el("div", { className: "qwrap" }, el("strong", { title: m.question }, m.question || m.slug), el("span", { className: "dim num" }, ...chips, m.slug));
+}
+function jumpCell(m, key) {
+  if (!m.report) return "–";
+  return [String(m.report[`jumps_${key}_60s`]), el("span", { className: "sub" }, fmt(m.report[`jumps_${key}_per_day`], 1) + "/dia")];
+}
+function linkCell(m) {
+  if (!m.url) return "–";
+  const a = el("a", { href: m.url, target: "_blank", rel: "noopener noreferrer", title: "Abrir na Polymarket" }, "↗");
+  a.setAttribute("aria-label", "Abrir na Polymarket: " + m.question);
+  a.addEventListener("click", (event) => event.stopPropagation());
+  return a;
+}
+
+// State lives in the URL so a view can be bookmarked or shared.
+const url = new URLSearchParams(location.search);
+const state = {
+  capital: url.get("capital") || "", hours: Number(url.get("hours")) > 0 && Number(url.get("hours")) <= 720 ? Number(url.get("hours")) : 24, wide: url.get("wide") === "1",
+  minVol: url.get("min_vol") || "", maxMult: url.get("max_spread_mult") || "", q: url.get("q") || "",
+  sort: url.get("sort") || "rank", dir: url.get("dir") === "desc" ? "desc" : "asc",
+  market: url.get("market") || "", auto: url.get("auto") !== "0",
+};
+let data = { overview: null, markets: null, series: null };
+let loading = false, queued = false, timer = null, charts = null, chartMarket = "";
+
+function syncUrl() {
+  const next = new URLSearchParams();
+  const put = (key, value, skip) => { if (value !== skip && value !== "") next.set(key, value); };
+  put("capital", state.capital, ""); put("hours", String(state.hours), "24"); put("wide", state.wide ? "1" : "", "");
+  put("min_vol", state.minVol, ""); put("max_spread_mult", state.maxMult, ""); put("q", state.q, "");
+  put("sort", state.sort, "rank"); put("dir", state.dir, "asc"); put("market", state.market, ""); put("auto", state.auto ? "" : "0", "");
+  history.replaceState(null, "", next.size ? "?" + next : location.pathname);
+}
+async function getJson(path, params) {
+  const query = new URLSearchParams(params || {});
+  const response = await fetch(path + (query.size ? "?" + query : ""), { cache: "no-store" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(`${path}: HTTP ${response.status} ${typeof body.detail === "string" ? body.detail : "parâmetro inválido"}`);
+  }
+  return response.json();
+}
+function marketParams() {
+  const params = { hours: state.hours, include_wide: state.wide };
+  if (state.capital) params.capital = state.capital;
+  if (state.minVol && !state.wide) params.min_vol = state.minVol;
+  if (state.maxMult && !state.wide) params.max_spread_mult = state.maxMult;
+  return params;
+}
+async function load(fromTimer) {
+  // A user change mid-flight runs once more after. A timer tick is dropped, so slow loads never chain.
+  if (loading) { queued = queued || !fromTimer; return; }
+  loading = true;
+  $("tablewrap").classList.add("busy");
+  try {
+    const wanted = state.market;
+    const [overview, markets, series] = await Promise.all([
+      getJson("/api/overview"), getJson("/api/markets", marketParams()),
+      wanted ? getJson(`/api/markets/${encodeURIComponent(wanted)}/series`, { hours: state.hours }).catch((error) => ({ error })) : null,
+    ]);
+    data = { overview, markets, series: wanted === state.market ? series : null };
+    $("error").hidden = true;
+    render();
+  } catch (error) {
+    $("error").textContent = `Falha ao ler a API: ${error.message}`;
+    $("error").hidden = false;
+  } finally {
+    loading = false;
+    $("tablewrap").classList.remove("busy");
+    if (queued) { queued = false; await load(); } else schedule();
+  }
+}
+function schedule() {
+  clearTimeout(timer);
+  timer = state.auto ? setTimeout(() => (document.hidden ? schedule() : load(true)), REFRESH_MS) : null;
+  $("autorefresh").setAttribute("aria-pressed", String(state.auto));
+}
+
+function render() { renderHeader(); renderControls(); renderTable(); renderDetail(); }
+function renderHeader() {
+  const { recorder, scan, db_path: dbPath, db_exists: dbExists, now_ms: nowMs } = data.overview;
+  const label = { active: "Recorder ativo", stopped: "Recorder parado", never: "Sem gravações" }[recorder.status];
+  $("state").className = "state " + recorder.status;
+  $("state-text").textContent = label;
+  $("f-snap").textContent = recorder.last_snapshot_ms == null ? "nunca" : `${ago(recorder.last_snapshot_age_sec)} · ${clock(recorder.last_snapshot_ms)}`;
+  $("f-mon").textContent = String(recorder.markets_monitored);
+  $("f-rec").textContent = String(recorder.reconnects_24h);
+  $("f-scan").textContent = scan ? `${ago(scan.age_sec)} · ${scan.rewarded_count} com reward → ${scan.kept_count} base → ${scan.top_n_count} Top N` : "nenhum scan salvo";
+  const computeMs = data.markets.report_compute_ms;
+  $("f-report").textContent = computeMs == null ? "–" : `${fmt(computeMs / 1000, 2)} s · janela até ${clock(data.markets.window_end_ms)}`;
+  $("f-upd").textContent = clock(nowMs);
+  $("foot").textContent = dbExists ? `banco: ${dbPath} (aberto em modo somente leitura)` : `banco não encontrado em ${dbPath}. Rode scan ou record primeiro.`;
+}
+function renderControls() {
+  const params = data.markets.params;
+  if (document.activeElement !== $("capital")) $("capital").value = state.capital || params.capital;
+  $("minvol").placeholder = String(params.min_vol); $("maxmult").placeholder = String(params.max_spread_mult);
+  $("minvol").disabled = $("maxmult").disabled = state.wide;
+  $("wide").setAttribute("aria-pressed", String(state.wide));
+  for (const button of $("hours").children) button.setAttribute("aria-pressed", String(Number(button.value) === state.hours));
+}
+function visibleRows() {
+  const needle = state.q.trim().toLowerCase();
+  const column = COLUMNS.find((c) => c.key === state.sort && c.get) || COLUMNS[0];
+  const sign = state.dir === "desc" ? -1 : 1;
+  return data.markets.markets
+    .filter((m) => !needle || m.question.toLowerCase().includes(needle) || m.slug.toLowerCase().includes(needle))
+    .sort((a, b) => {
+      const x = column.get(a), y = column.get(b);
+      if (x == null || y == null) return (x == null) - (y == null); // unknown values always sink
+      return x < y ? -sign : x > y ? sign : 0;
+    });
+}
+function renderTable() {
+  $("thead").replaceChildren(...COLUMNS.map((column) => {
+    const th = el("th", { className: column.num ? "n" : "", scope: "col" });
+    if (!column.get) return th.append(el("span", null, column.label)), th;
+    if (column.key === state.sort) th.setAttribute("aria-sort", state.dir === "desc" ? "descending" : "ascending");
+    const button = el("button", { type: "button" }, column.label);
+    button.addEventListener("click", () => {
+      const first = column.key === "question" || column.key === "rank" || column.key === "expiry" ? "asc" : "desc";
+      state.dir = state.sort === column.key ? (state.dir === "asc" ? "desc" : "asc") : first;
+      state.sort = column.key;
+      syncUrl(); renderTable();
+    });
+    return th.append(button), th;
+  }));
+  const rows = visibleRows();
+  $("tbody").replaceChildren(...rows.map((m) => {
+    const tr = el("tr", { tabIndex: 0 }, COLUMNS.map((c) => el("td", { className: [c.num ? "n" : "", c.cls || ""].join(" ") }, c.cell(m))));
+    tr.setAttribute("aria-selected", String(m.condition_id === state.market));
+    const pick = () => select(m.condition_id === state.market ? "" : m.condition_id);
+    tr.addEventListener("click", pick);
+    tr.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
+    return tr;
+  }));
+  const { total, excluded, scan, markets } = data.markets;
+  const dropped = Object.entries(excluded).map(([reason, n]) => `${EXCLUSIONS[reason] || reason} ${n}`).join(" · ");
+  $("count").textContent = `${rows.length} de ${markets.length} listados · ${total} no scan` + (dropped ? ` · fora do Top N: ${dropped}` : "");
+  $("empty").hidden = rows.length > 0;
+  $("empty").textContent = !scan && !markets.length ? "Nenhum scan salvo ainda. Rode: uv run polymarket-mm scan"
+    : state.q ? "Nenhum mercado combina com a busca." : "Nenhum mercado passa nos filtros do Top N. Ligue include wide ou relaxe os limites.";
+}
+function select(conditionId) {
+  state.market = conditionId;
+  syncUrl(); renderTable();
+  if (!conditionId) { $("detail").hidden = true; return; }
+  data.series = null;
+  renderDetail();
+  load().then(() => $("detail").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
+}
+
+function kv(pairs) { return el("dl", { className: "kv" }, pairs.flatMap(([k, v]) => [el("dt", null, k), el("dd", null, v)])); }
+function card(title, ...kids) { return el("div", { className: "panel" }, el("h3", null, title), ...kids); }
+function renderDetail() {
+  const m = data.markets.markets.find((row) => row.condition_id === state.market);
+  const series = data.series;
+  $("detail").hidden = !state.market;
+  if (!state.market) return;
+  const ready = Boolean(series && !series.error);
+  const info = m || (ready ? series.market : null);
+  $("d-title").textContent = info ? info.question || info.slug : "Mercado fora da lista atual";
+  const link = info && info.url ? el("a", { href: info.url, target: "_blank", rel: "noopener noreferrer", className: "chip" }, "abrir na Polymarket ↗") : null;
+  $("d-meta").replaceChildren(info ? el("span", { className: "dim num" }, info.slug + " ") : null, link);
+  renderCards(m);
+  if (ready) renderCharts(series);
+  else if (charts) { charts.forEach((chart) => chart.clear()); chartMarket = ""; }
+  $("d-hint").textContent = !series ? "carregando séries…" : series.error ? `Séries indisponíveis: ${series.error.message}`
+    : series.raw_points === 0 ? "Sem snapshots gravados nesta janela. Rode record para este mercado."
+    : `${series.points.ts_ms.length} pontos${series.downsampled ? ` (de ${series.raw_points}, reduzidos mantendo extremos)` : ""} · ${series.trades.length} de ${series.trades_total} trades · saltos em janela de ${series.jumps.window_ms / 1000}s · Ctrl + scroll ou pinça dá zoom, arrastar move, duplo clique reseta`;
+}
+function renderCards(m) {
+  if (!m) { $("cards").replaceChildren(); return; }
+  const r = m.report, capital = data.markets.params.capital;
+  const hero = el("div", { className: "panel hero" }, el("h3", null, `Reward estimado para $${fmt(capital, 0)}`));
+  if (!r) hero.append(el("div", { className: "big" }, "–"), el("p", { className: "note" }, "Mercado não gravado nesta janela, então não há estimativa."));
+  else hero.append(
+    el("div", { className: "big" }, usd(r.reward_daily_usd), el("small", null, " /dia")),
+    el("p", { className: "note" }, r.eligible
+      ? `Yield ${fmt(r.yield_pct, 2)}% ao dia, fatia ${fmt(100 * r.share, 1)}% do pool. Piso conservador: ignora execuções, seleção adversa e taxas.${r.below_min_payout ? " Abaixo de 1 USD por dia a Polymarket não paga." : ""}`
+      : `Sem reward: ${REASONS[r.reason] || r.reason}.${r.min_capital_usd != null ? ` Capital mínimo: ${usd(r.min_capital_usd)}.` : ""}`));
+  const rules = card("Regras de reward", kv([
+    ["Pool do mercado", usd(m.reward_daily_usd) + "/dia"], ["min_incentive_size", fmt(m.min_incentive_size, 0) + " shares"],
+    ["max_incentive_spread", cents(m.max_incentive_spread)], ["Quotes simulados", r && r.quote_bid != null ? `${cents(r.quote_bid)} / ${cents(r.quote_ask)}` : "–"],
+    ["Expira em", expiry(m.hours_to_expiry)],
+  ]), el("p", { className: "note" }, "Só pontuam ordens com pelo menos o tamanho mínimo, a no máximo o spread máximo do midpoint. Fora de 10¢ a 90¢ só liquidez dos dois lados pontua."));
+  const cards = [hero, rules];
+  if (r) cards.push(
+    card("Feed", kv([
+      ["Uptime", fmt(r.uptime_pct, 1) + "%"], ["Observado / gravado", `${fmt(r.observed_hours, 2)} h / ${fmt(r.recorded_hours, 2)} h`],
+      ["Desconexões / resyncs", `${r.disconnects} / ${r.resyncs}`], ["Snapshots / trades", `${r.snapshots} / ${r.trades}`],
+    ])),
+    card("Risco e concorrência", kv([
+      ["Veredito", VERDICTS[r.verdict] || r.verdict], ["Saltos >2¢ (5s/30s/60s)", `${r.jumps_2c_5s} / ${r.jumps_2c_30s} / ${r.jumps_2c_60s}`],
+      ["Saltos >5¢ (5s/30s/60s)", `${r.jumps_5c_5s} / ${r.jumps_5c_30s} / ${r.jumps_5c_60s}`],
+      ["Por dia (2¢ / 5¢)", `${fmt(r.jumps_2c_per_day, 1)} / ${fmt(r.jumps_5c_per_day, 1)}`],
+      ["Spread médio / mediano", `${fmt(r.mean_spread_cents, 1)}¢ / ${fmt(r.median_spread_cents, 1)}¢`], ["Competing médio", usd(r.mean_competing_usd)],
+    ]), el("p", { className: "note" }, r.reasons.join(" · "))));
+  $("cards").replaceChildren(...cards);
+}
+
+// Charts. One y scale per panel: spread and liquidity get their own stacked grids.
+function line(points, key, starts, scale = 1) {
+  const breaks = new Set(starts.slice(1)), out = [];
+  points.ts_ms.forEach((ts, i) => {
+    if (breaks.has(i)) out.push([points.ts_ms[i - 1] + 1, null]); // feed gap: break the line
+    out.push([ts, points[key][i] * scale]);
+  });
+  return out;
+}
+// Tooltips are HTML strings: only numbers and the fixed labels below go in, never API text.
+function tip(rows, series) {
+  const near = (series.window_end_ms - series.window_start_ms) / 250;
+  return (params) => {
+    const items = Array.isArray(params) ? params : [params];
+    const at = items[0].axisValue ?? items[0].value[0];
+    const lines = [`<div style="color:${css("--ink-2")};margin-bottom:4px">${new Date(at).toLocaleString("pt-BR")}</div>`];
+    for (const item of items) {
+      const format = rows[item.seriesName];
+      if (!format || item.value[1] == null) continue;
+      if (item.seriesType === "scatter" && Math.abs(item.value[0] - at) > near) continue;
+      lines.push(`<div><span style="display:inline-block;width:12px;height:2px;margin:0 6px 4px 0;background:${item.color}"></span><b>${format(item.value)}</b> <span style="color:${css("--ink-2")}">${item.seriesName}</span></div>`);
+    }
+    return lines.join("");
+  };
+}
+function baseOption(series) {
+  const ink2 = css("--ink-2"), axis = css("--axis");
+  return {
+    animation: false, textStyle: { fontFamily: css("--mono"), color: ink2 },
+    legend: { top: 0, left: 0, itemWidth: 16, itemHeight: 8, itemGap: 16, textStyle: { color: ink2, fontSize: 11 }, inactiveColor: css("--ink-3") },
+    tooltip: { trigger: "axis", backgroundColor: css("--raised"), borderColor: axis, padding: 10, textStyle: { color: css("--ink"), fontSize: 12 },
+      axisPointer: { type: "line", lineStyle: { color: ink2, width: 1 } } },
+    zoom: (slider) => [{ type: "inside", xAxisIndex: "all", filterMode: "none", zoomOnMouseWheel: "ctrl", moveOnMouseWheel: false, preventDefaultMouseMove: false },
+      { type: "slider", show: slider, xAxisIndex: "all", filterMode: "none", height: 16, bottom: 4, showDetail: false, brushSelect: false,
+        borderColor: css("--grid"), backgroundColor: "transparent", fillerColor: css("--accent-wash"), handleStyle: { color: css("--accent") },
+        dataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } }, selectedDataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } } }],
+    time: (gridIndex, labels) => ({ type: "time", gridIndex, min: series.window_start_ms, max: series.window_end_ms,
+      axisLine: { lineStyle: { color: axis } }, axisTick: { show: labels }, axisLabel: { show: labels, color: ink2, fontSize: 11, hideOverlap: true }, splitLine: { show: false } }),
+    value: (gridIndex, formatter) => ({ type: "value", gridIndex, scale: true, splitNumber: 4, axisLabel: { color: ink2, fontSize: 11, formatter },
+      splitLine: { lineStyle: { color: css("--grid") } } }),
+  };
+}
+function renderCharts(series) {
+  if (!window.echarts) { $("d-hint").textContent = "ECharts não carregou (sem acesso à CDN). As tabelas e cards seguem funcionando."; return; }
+  if (!charts) {
+    charts = [echarts.init($("chart-price")), echarts.init($("chart-liquidity"))];
+    echarts.connect(charts);
+    const observer = new ResizeObserver(() => charts.forEach((chart) => chart.resize()));
+    observer.observe($("chart-price"));
+    observer.observe($("chart-liquidity"));
+    for (const chart of charts) chart.getZr().on("dblclick", () => charts.forEach((c) => c.dispatchAction({ type: "dataZoom", start: 0, end: 100 })));
+  }
+  const { points, segment_starts: starts, jumps, trades } = series;
+  const base = baseOption(series), surface = css("--surface");
+  const step = (name, key, color, width, extra) => ({ name, type: "line", step: "end", showSymbol: false, connectNulls: false, color,
+    lineStyle: { width }, emphasis: { disabled: true }, data: line(points, key, starts, extra?.scale), ...extra });
+  const big = new Set(jumps["5c"].map((jump) => jump.ts_ms));
+  const mark = (name, list, symbol, size, color) => ({ name, type: "scatter", symbol, symbolSize: size, z: 5, color,
+    itemStyle: { borderColor: surface, borderWidth: 2 }, data: list.map((jump) => [jump.ts_ms, jump.midpoint]) });
+  const fresh = chartMarket !== series.market.condition_id; // keep the zoom across refreshes of the same market
+  chartMarket = series.market.condition_id;
+  charts[0].setOption({
+    animation: false, textStyle: base.textStyle, legend: base.legend, dataZoom: base.zoom(false),
+    tooltip: { ...base.tooltip, formatter: tip({
+      "Midpoint": (v) => cents(v[1], 2), "Best bid": (v) => cents(v[1], 2), "Best ask": (v) => cents(v[1], 2),
+      "Trades": (v) => `${cents(v[1], 2)} × ${fmt(v[2], 0)} (${v[3]} ${v[4]})`,
+      "Salto >2¢": (v) => `${cents(v[1], 1)} · moveu mais de 2¢ em ${jumps.window_ms / 1000}s`,
+      "Salto >5¢": (v) => `${cents(v[1], 1)} · moveu mais de 5¢ em ${jumps.window_ms / 1000}s` }, series) },
+    grid: { left: 52, right: 18, top: 34, bottom: 28 },
+    xAxis: base.time(0, true), yAxis: base.value(0, (v) => fmt(v * 100, 0) + "¢"),
+    series: [
+      step("Best ask", "best_ask", css("--ask"), 1), step("Best bid", "best_bid", css("--bid"), 1), step("Midpoint", "midpoint", css("--mid"), 2, { z: 3 }),
+      { name: "Trades", type: "scatter", symbolSize: (v) => Math.max(4, Math.min(14, 3 + Math.sqrt(v[2]) / 2)), color: css("--trade"),
+        itemStyle: { opacity: 0.55 }, data: trades.map((t) => [t.ts_ms, t.yes_price, t.size, t.side === "SELL" ? "venda" : "compra", t.outcome === "no" ? "NO" : "YES"]) },
+      mark("Salto >2¢", jumps["2c"].filter((jump) => !big.has(jump.ts_ms)), "triangle", 12, css("--warn")),
+      mark("Salto >5¢", jumps["5c"], "diamond", 15, css("--crit")),
+    ],
+  }, fresh);
+  const band = series.market.max_incentive_spread * 100, title = { textStyle: { color: css("--ink-2"), fontSize: 11, fontWeight: 400 }, left: 0 };
+  charts[1].setOption({
+    animation: false, textStyle: base.textStyle, dataZoom: base.zoom(true), axisPointer: { link: [{ xAxisIndex: "all" }] },
+    title: [{ ...title, text: "Spread (¢) · tracejado = max_incentive_spread", top: 0 }, { ...title, text: "Liquidez concorrente na faixa de reward (US$)", top: 152 }],
+    tooltip: { ...base.tooltip, formatter: tip({ "Spread": (v) => fmt(v[1], 2) + "¢", "Liquidez concorrente": (v) => usd(v[1]) }, series) },
+    grid: [{ left: 52, right: 18, top: 24, height: 108 }, { left: 52, right: 18, top: 176, height: 104 }],
+    xAxis: [base.time(0, false), base.time(1, true)],
+    yAxis: [base.value(0, (v) => fmt(v, 0) + "¢"), base.value(1, (v) => usd(v).replace(",00", ""))],
+    series: [
+      step("Spread", "spread", css("--spread"), 2, { scale: 100, xAxisIndex: 0, yAxisIndex: 0,
+        markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: css("--ink-2"), type: "dashed", width: 1 }, data: [{ yAxis: band }] } }),
+      step("Liquidez concorrente", "competing_usd", css("--competing"), 2, { xAxisIndex: 1, yAxisIndex: 1, areaStyle: { opacity: 0.14 } }),
+    ],
+  }, fresh);
+}
+
+// Wiring.
+function onFilter(id, key, delay) {
+  let wait = null;
+  $(id).value = state[key];
+  $(id).addEventListener("input", () => {
+    state[key] = $(id).value.trim();
+    syncUrl();
+    clearTimeout(wait);
+    wait = setTimeout(delay ? load : renderTable, delay);
+  });
+}
+$("hours").append(...HOUR_PRESETS.map(([hours, label]) => {
+  const button = el("button", { type: "button", value: String(hours) }, label);
+  button.addEventListener("click", () => { state.hours = hours; syncUrl(); renderControls(); load(); });
+  return button;
+}));
+onFilter("capital", "capital", 400); onFilter("minvol", "minVol", 400); onFilter("maxmult", "maxMult", 400); onFilter("q", "q", 0);
+$("filters").addEventListener("submit", (event) => event.preventDefault());
+$("wide").addEventListener("click", () => { state.wide = !state.wide; syncUrl(); load(); });
+$("autorefresh").addEventListener("click", () => { state.auto = !state.auto; syncUrl(); schedule(); if (state.auto) load(); });
+$("d-close").addEventListener("click", () => select(""));
+document.addEventListener("visibilitychange", () => { if (!document.hidden && state.auto) load(); });
+window.addEventListener("DOMContentLoaded", () => { schedule(); load(); });
+</script>
+</body>
+</html>

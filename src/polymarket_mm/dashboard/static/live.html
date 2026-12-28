@@ -1,0 +1,3173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>polymarket-mm · oráculo ao vivo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@finos/perspective-viewer@3.8.0/dist/css/pro-dark.css">
+<style>
+:root {
+  --plane: #0b0d10; --surface: #14171c; --raised: #1b1f26; --hair: rgba(255,255,255,.08);
+  --grid: #262b33; --axis: #3d4450; --ink: #ebe8e1; --ink-2: #a1a7b1; --ink-3: #8a919e;
+  --accent: #f2b84b; --accent-wash: rgba(242,184,75,.10);
+  --bid: #338ced; --ask: #e76624; --mid: #00a888; --spread: #9887ef; --competing: #e24d8b;
+  --good: #0aac23; --warn: #fbb315; --crit: #dc3c3d; --trade: #8d939d;
+  --mono: "SF Mono", ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.45 var(--sans); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.num, td.n, th.n { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.dim { color: var(--ink-3); } .sub { display: block; font-size: 11px; color: var(--ink-3); }
+.empty-inline { padding: var(--s4) var(--s2); text-align: center; color: var(--ink-3); font-size: 12px; }
+.pos { color: var(--good); } .neg { color: var(--crit); }
+
+/* ---------- header ---------- */
+header { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-start;
+  gap: var(--s2) var(--s3); padding: var(--s2) var(--s5); background: rgba(11,13,16,.94);
+  backdrop-filter: blur(8px); border-bottom: 1px solid var(--hair); }
+.hleft { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s4); }
+.hfacts { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s4); }
+.brand { font: 600 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.brand b { color: var(--accent); font-weight: 600; }
+.brand small { margin-left: var(--s2); padding: 1px 6px; border: 1px solid var(--hair);
+  border-radius: 3px; font-size: 10px; color: var(--ink-2); letter-spacing: .06em; }
+.state { display: flex; align-items: center; gap: var(--s2); font: 600 12px var(--mono);
+  letter-spacing: .08em; text-transform: uppercase; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.state.active { color: #53c556; } .state.active .dot { background: var(--good); }
+.state.stopped { color: #f08080; } .state.stopped .dot { background: var(--crit); border-radius: 2px; }
+.state.stale { color: var(--warn); } .state.stale .dot { background: var(--warn); border-radius: 2px; }
+.state.none { color: var(--ink-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .state.active .dot { animation: pulse 2s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(10,172,35,.55); } 100% { box-shadow: 0 0 0 9px rgba(10,172,35,0); } }
+}
+.conn { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--hair);
+  border-radius: 999px; font: 600 10px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
+.conn .dot { width: 7px; height: 7px; }
+.conn.live { color: #53c556; border-color: rgba(10,172,35,.45); } .conn.live .dot { background: var(--good); }
+.conn.reconnecting { color: var(--warn); border-color: rgba(251,179,21,.45); } .conn.reconnecting .dot { background: var(--warn); }
+.conn.connecting .dot { background: var(--ink-3); }
+.hfact { display: inline-flex; align-items: baseline; gap: 6px; font: 12px var(--mono); white-space: nowrap; }
+.hfact-lbl { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
+.hfact-val { font-variant-numeric: tabular-nums; }
+.stale-badge { display: inline-block; padding: 1px 7px; border: 1px solid rgba(251,179,21,.5); border-radius: 3px;
+  background: rgba(251,179,21,.10); color: var(--warn); font: 600 10px/16px var(--mono); letter-spacing: .04em;
+  text-transform: uppercase; white-space: nowrap; }
+.hcontrols { margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--s2); align-self: flex-start; }
+header .toggle { padding: 4px 10px; }
+.paused-flag { padding: 3px 9px; border: 1px solid var(--warn); border-radius: 3px; background: rgba(251,179,21,.10);
+  color: var(--warn); font: 600 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.toggle { display: inline-flex; align-items: center; gap: var(--s2); padding: 6px 12px; cursor: pointer;
+  background: transparent; border: 1px solid var(--hair); border-radius: 999px; font: 12px var(--mono);
+  color: var(--ink-2); transition: background-color .15s, border-color .15s, color .15s; white-space: nowrap; }
+.toggle::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; flex: none; }
+.toggle:hover { border-color: var(--ink-3); color: var(--ink); }
+.toggle[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
+.toggle[aria-pressed="true"]::before { background: currentColor; }
+.toggle.plain::before { display: none; }
+
+main { padding: var(--s4) var(--s5) var(--s6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s3); margin: 0 0 var(--s2); }
+.section-head h2 { margin: 0; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.card { background: var(--surface); border: 1px solid var(--hair); border-radius: 6px; padding: var(--s4); min-width: 0; }
+.card h2 { margin: 0; font: 600 15px/1.25 var(--sans); letter-spacing: -.005em; }
+.card-sub { margin: 2px 0 0; font-size: 11px; color: var(--ink-3); }
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--s3); margin-bottom: var(--s3); }
+.chip { display: inline-block; padding: 1px 7px; border: 1px solid var(--hair); border-radius: 3px;
+  font: 600 10px/18px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.chip.warn-chip { color: var(--warn); border-color: rgba(251,179,21,.5); background: rgba(251,179,21,.08); }
+.chip.prov-chip { color: var(--ink-2); border-color: var(--hair); }
+.state-note { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--hair); border-left: 3px solid var(--ink-3);
+  border-radius: 4px; font-size: 12px; color: var(--ink-2); background: var(--raised); }
+.state-note.crit { border-left-color: var(--crit); color: #f0a0a0; }
+
+/* ---------- top grid ---------- */
+.top-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s4); align-items: stretch; }
+#verdict-card { grid-column: 1; grid-row: 1; }
+#pnl-card { grid-column: 2; grid-row: 1; }
+#opps-card { grid-column: 1 / -1; grid-row: 2; }
+#diag-card { grid-column: 1 / -1; grid-row: 3; }
+.sim-note { margin: -4px 0 0; font-size: 11px; color: var(--ink-3); }
+
+/* verdict */
+.verdict-card { display: flex; flex-direction: column; gap: var(--s3); border-top: 3px solid var(--axis); }
+.verdict-card.light-go { border-top-color: var(--good); }
+.verdict-card.light-attention { border-top-color: var(--warn); }
+.verdict-card.light-no_go { border-top-color: var(--crit); }
+.verdict-main { display: flex; align-items: center; gap: var(--s4); }
+.semaforo { display: flex; flex-direction: column; gap: 5px; padding: 8px 7px; border-radius: 999px;
+  background: var(--plane); border: 1px solid var(--hair); flex: none; }
+.lamp { width: 18px; height: 18px; border-radius: 50%; background: var(--raised); border: 1px solid var(--hair); display: block; }
+.lamp.go { --lamp: var(--good); } .lamp.attention { --lamp: var(--warn); } .lamp.no_go { --lamp: var(--crit); }
+.lamp.lit { background: var(--lamp); border-color: var(--lamp); box-shadow: 0 0 12px var(--lamp); }
+.card-kicker { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.verdict-light { font: 700 42px/1.05 var(--mono); letter-spacing: -.02em; margin-top: 2px; }
+.light-go .verdict-light { color: var(--good); } .light-attention .verdict-light { color: var(--warn); }
+.light-no_go .verdict-light { color: var(--crit); } .light-unknown .verdict-light { color: var(--ink-2); }
+.verdict-official { margin-top: 4px; font-size: 11px; color: var(--ink-3); font-family: var(--mono); min-height: 1em; }
+.verdict-hedged { margin-top: 2px; font-size: 11px; color: var(--ink-2); font-family: var(--mono); }
+.verdict-first { margin-top: 3px; font: 12px/1.35 var(--mono); color: var(--ink-2); }
+.verdict-card.is-calculating .verdict-light { letter-spacing: 0; }
+.first-note { padding: var(--s3) 0 var(--s4); font: 500 17px/1.35 var(--sans); color: var(--ink-2); }
+.prov.updating .pbar { display: none; }
+.prov.updating .prov-top { font-size: 11px; color: var(--ink-2); }
+.prov { display: grid; gap: 5px; }
+.prov-top { display: flex; align-items: center; gap: var(--s2); font: 11px var(--mono); color: var(--ink-2); flex-wrap: wrap; }
+.pbar { height: 5px; border-radius: 3px; background: var(--raised); overflow: hidden; border: 1px solid var(--hair); }
+.pbar-fill { display: block; height: 100%; width: 0%; background: var(--accent); transition: width .3s; }
+.verdict-reasons { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--ink); }
+.verdict-reasons li.dim { list-style: none; margin-left: -18px; }
+details.criteria { border-top: 1px solid var(--hair); padding-top: var(--s2); font-size: 12px; }
+details.criteria summary { cursor: pointer; font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+details.criteria summary:hover { color: var(--ink); }
+.criteria-table { width: 100%; border-collapse: collapse; margin-top: var(--s2); }
+.criteria-table th, .criteria-table td { padding: 4px 6px; border-bottom: 1px solid var(--hair); text-align: left; white-space: normal; }
+.criteria-table th { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; }
+.criteria-table td.n, .criteria-table th.n { text-align: right; white-space: nowrap; }
+.pass { font: 600 10px var(--mono); }
+.pass.ok { color: var(--good); } .pass.no { color: var(--crit); } .pass.na { color: var(--ink-3); }
+
+/* pnl */
+.pnl-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s3); }
+.cap-label { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
+.cap-input { width: 96px; padding: 5px 8px; background: var(--plane); border: 1px solid var(--hair); border-radius: 4px; font: 13px var(--mono); }
+.cap-input:hover { border-color: var(--axis); }
+.capital-confirm { padding: 4px 10px; border: 1px solid var(--warn); border-radius: 4px; background: rgba(251,179,21,.12);
+  color: var(--warn); font: 600 12px var(--mono); cursor: pointer; white-space: nowrap; }
+.capital-confirm:hover { background: rgba(251,179,21,.22); color: var(--ink); }
+.capital-msg { font-size: 11px; color: var(--crit); }
+.capital-msg:empty { display: none; }
+.pnl-heroes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); margin: var(--s2) 0 var(--s3); }
+.pnl-heroes.has-marked { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.85fr); }
+.pnl-hero { border-left: 3px solid var(--accent); padding: 2px 0 2px var(--s3); min-width: 0; }
+.pnl-hero-marked { border-left-color: var(--axis); }
+.pnl-hero .lbl, .metric .lbl, .best-box .lbl { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
+.metric .big { font: 700 30px/1.1 var(--mono); letter-spacing: -.02em; margin-top: 2px; }
+.pnl-hero .big { font: 700 clamp(15px, 1.6vw, 25px)/1.15 var(--mono); letter-spacing: -.02em; margin-top: 4px; white-space: nowrap; }
+.pnl-hero-marked .big { font-size: clamp(14px, 1.15vw + 2px, 20px); margin-top: 6px; color: var(--ink-2); }
+.pnl-hero-marked .big.pos { color: var(--good); } .pnl-hero-marked .big.neg { color: var(--crit); }
+.metric .mid { font: 600 17px/1.2 var(--mono); margin-top: 3px; }
+.pnl-hero .big.pos, .pnl-hero .big.neg { color: inherit; }
+.pnl-hero .big.pos { color: var(--good); } .pnl-hero .big.neg { color: var(--crit); }
+.waterfall { width: 100%; border-collapse: collapse; margin: 0 0 var(--s3); font-size: 13px; }
+.waterfall th, .waterfall td { padding: 4px 0; text-align: left; border-bottom: 1px solid var(--hair); font-weight: 400; }
+.waterfall th { color: var(--ink-2); }
+.waterfall td { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.waterfall tr.total th, .waterfall tr.total td { border-top: 1px solid var(--axis); border-bottom-color: var(--axis); font-weight: 600; color: var(--ink); }
+.waterfall th .wf-sub { display: block; margin-top: 2px; font: 10px var(--mono); color: var(--ink-3); }
+.waterfall tr.hedge-cost td { color: var(--crit); }
+.ctx { margin: 0 0 4px; font-size: 12px; color: var(--ink-2); }
+.timing { margin: 0; font-size: 11px; color: var(--ink-3); min-height: 1em; }
+
+/* opportunities */
+.opps-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); margin-bottom: var(--s3); }
+.metric { min-width: 0; }
+.metric .big { font-size: 34px; }
+.opps-break { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2) var(--s4); margin: 0 0 var(--s3); font-size: 12px; }
+.opps-break dt { color: var(--ink-3); font-size: 10px; letter-spacing: .07em; text-transform: uppercase; }
+.opps-break dd { margin: 1px 0 0; font-family: var(--mono); }
+.best-box { padding: var(--s2) var(--s3); border: 1px solid rgba(242,184,75,.35); border-left: 3px solid var(--accent);
+  border-radius: 4px; background: var(--accent-wash); margin-bottom: var(--s2); }
+.best-line { margin: 4px 0 0; font-size: 13px; color: var(--ink); }
+.best-line strong { color: var(--accent); font-weight: 600; }
+.legend { margin: 0; font-size: 11px; color: var(--ink-3); }
+
+/* diagnosis */
+.diag-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); margin-top: var(--s3); }
+.diag-item { padding: var(--s3); border: 1px solid var(--hair); border-left: 3px solid var(--axis); border-radius: 4px; background: var(--raised); min-width: 0; }
+.diag-item.tone-good { border-left-color: var(--good); }
+.diag-item.tone-warn { border-left-color: var(--warn); }
+.diag-item.tone-bad { border-left-color: var(--crit); }
+.diag-item.tone-neutral { border-left-color: var(--ink-3); }
+.diag-title { margin: 0 0 4px; font: 600 11px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); }
+.diag-item.tone-good .diag-title { color: #6fd07a; } .diag-item.tone-warn .diag-title { color: var(--warn); }
+.diag-item.tone-bad .diag-title { color: #f08080; }
+.diag-text { margin: 0; font-size: 13px; color: var(--ink); }
+
+/* perspective section */
+.persp-loading { font: 11px var(--mono); color: var(--ink-3); }
+.viewer-panel { padding: var(--s3) var(--s4) var(--s4); }
+.viewer-panel + .viewer-panel { margin-top: var(--s4); }
+.panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s2); }
+.panel-head h3 { margin: 0; font: 600 13px var(--sans); color: var(--ink); }
+.hint-inline { margin: 2px 0 0; font-size: 11px; color: var(--ink-3); }
+.btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--hair); border-radius: 4px; overflow: hidden; }
+.seg button { padding: 6px 10px; background: var(--surface); border: 0; border-left: 1px solid var(--hair);
+  font: 12px var(--mono); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.seg button:first-child { border-left: 0; } .seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); }
+.viewer-host { width: 100%; height: 440px; background: var(--surface); border: 1px solid var(--hair); border-radius: 4px; overflow: hidden; }
+.viewer-host.short { height: 380px; }
+.viewer-host-wrap { position: relative; }
+.viewer-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: var(--s4); background: rgba(20,23,28,.78); border: 1px dashed var(--hair); border-radius: 4px;
+  color: var(--ink-2); font: 12px var(--mono); text-align: center; pointer-events: none; }
+.curve-legend { margin: 0 0 var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--hair); border-radius: 4px;
+  background: var(--raised); color: var(--ink-2); font-size: 12px; }
+perspective-viewer { display: block; width: 100%; height: 100%; }
+perspective-viewer[theme="Pro Dark"] {
+  --plugin--background: var(--surface);
+  --rt-pos-cell--color: var(--bid);
+  --rt-neg-cell--color: var(--crit);
+  --active--color: var(--accent);
+  --active--background: rgba(242,184,75,.18);
+  --inactive--color: var(--ink-3);
+  --inactive--border-color: var(--axis);
+  --icon--color: var(--ink-2);
+  --d3fc-gridline--color: var(--grid);
+  --d3fc-axis--lines: var(--axis);
+  --d3fc-axis-ticks--color: var(--ink-2);
+  --d3fc-legend--text: var(--ink-2);
+  --d3fc-legend--background: var(--surface);
+  --d3fc-tooltip--background: var(--raised);
+  --d3fc-tooltip--border-color: var(--axis);
+  --d3fc-tooltip--color: var(--ink);
+  --d3fc-series: var(--accent);
+  --d3fc-series-1: var(--accent);
+  --d3fc-series-2: var(--mid);
+  --d3fc-series-3: var(--bid);
+  --d3fc-series-4: var(--ask);
+  color: var(--ink);
+  background-color: var(--surface);
+  font-family: var(--mono);
+  --interface-monospace--font-family: var(--mono);
+}
+.viewer-fallback { padding: var(--s3); border: 1px solid rgba(251,179,21,.35); border-radius: 4px; background: rgba(251,179,21,.05); }
+.fallback-msg { margin: 0 0 var(--s2); font-size: 13px; color: var(--warn); }
+.retry-btn { margin-bottom: var(--s3); }
+.fb-table { width: 100%; border-collapse: collapse; font-size: 12px; background: var(--surface); }
+.fb-table th, .fb-table td { padding: 5px 8px; border-bottom: 1px solid var(--hair); text-align: left; white-space: nowrap; }
+.fb-table th { font: 500 10px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); background: var(--raised); }
+.fb-table td.n, .fb-table th.n { text-align: right; }
+.fb-wrap { overflow-x: auto; }
+
+/* ---------- telemetry ---------- */
+.telemetry-toggle { display: flex; align-items: baseline; gap: var(--s2); width: 100%; padding: var(--s3) var(--s4);
+  background: var(--surface); border: 1px solid var(--hair); border-radius: 6px; cursor: pointer; text-align: left;
+  font: 600 12px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
+.telemetry-toggle:hover { border-color: var(--axis); color: var(--ink); }
+.telemetry-toggle .caret { color: var(--accent); width: 12px; display: inline-block; }
+.telemetry-toggle .dim { font: 400 11px var(--sans); letter-spacing: 0; text-transform: none; margin-left: auto; }
+#telemetry-body { margin-top: var(--s3); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+#telemetry-body > * { min-width: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
+.facts div { min-width: 0; }
+.facts dt { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.facts dd { margin: 0; font: 13px var(--mono); white-space: nowrap; }
+.facts dd .sub { font-size: 10px; white-space: normal; }
+
+.panel { background: var(--surface); border: 1px solid var(--hair); border-radius: 6px; padding: var(--s3) var(--s4); min-width: 0; }
+.panel + .panel { margin-top: var(--s4); }
+.panel h3 { margin: 0 0 var(--s2); font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.tech-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); min-width: 0; }
+.feeds-summary { font: 11px var(--mono); color: var(--ink-2); margin: 0 0 var(--s2); }
+.feeds-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+.feed { padding: var(--s3); display: grid; gap: 2px; border-left: 3px solid var(--grid); min-width: 0; }
+.feed.sev-good { border-left-color: var(--good); }
+.feed.sev-warn { border-left-color: var(--warn); }
+.feed.sev-crit { border-left-color: var(--crit); }
+.feed-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); min-width: 0; }
+.feed-name { font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed-age { font: 12px var(--mono); white-space: nowrap; color: var(--ink-3); }
+.feed.sev-good .feed-age, .feed.sev-good .spark { color: var(--good); }
+.feed.sev-warn .feed-age, .feed.sev-warn .spark { color: var(--warn); }
+.feed.sev-crit .feed-age, .feed.sev-crit .spark { color: var(--crit); }
+.feed.sev-neutral .feed-age, .feed.sev-neutral .spark { color: var(--ink-2); }
+.feed-rate { display: flex; align-items: baseline; gap: 6px; }
+.feed-rate .big { font: 600 22px/1.15 var(--mono); font-variant-numeric: tabular-nums; }
+.feed-rate .unit { font-size: 11px; color: var(--ink-3); }
+.feed-total { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+.spark { width: 100%; height: 26px; display: block; margin-top: 4px; color: var(--ink-3); }
+.spark polyline { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+.spots-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+.spot { padding: var(--s3) var(--s4); display: grid; gap: var(--s2); border-left: 3px solid var(--grid); min-width: 0; }
+.spot-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.spot-asset { font: 600 12px var(--mono); letter-spacing: .08em; }
+.spot-sym { font: 11px var(--mono); color: var(--ink-3); }
+.spot-mid { font: 600 30px/1.05 var(--mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.spot-quote { display: flex; gap: var(--s4); font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+.spot-quote .lbl { color: var(--ink-3); }
+.spot-quote .bid b { color: var(--bid); font-weight: 500; }
+.spot-quote .ask b { color: var(--ask); font-weight: 500; }
+.spot-kv { display: grid; grid-template-columns: 1fr auto; gap: 3px var(--s3); margin: 0; font-size: 12px; }
+.spot-kv dt { color: var(--ink-2); }
+.spot-kv dd { margin: 0; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.spot-kv dd .sub { text-align: right; }
+.spot-spark { width: 100%; height: 36px; display: block; color: var(--mid); }
+.spot-spark polyline { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+.select-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: var(--s3); min-width: 0; }
+.select-field select { max-width: 100%; min-width: 280px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--hair); border-radius: 4px; font: 13px var(--mono); color: var(--ink); }
+.select-field select:hover { border-color: var(--axis); }
+
+#detail h2 { margin: 0 0 var(--s1); font: 600 22px/1.2 var(--sans); letter-spacing: -.01em; }
+.dhead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s3); margin-bottom: var(--s4);
+  padding-top: var(--s3); border-top: 2px solid var(--accent); }
+.dhead > div { flex: 1; min-width: 260px; }
+.dmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dmeta .slug { font: 11px var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.ext-link { display: inline-block; padding: 4px 10px; border: 1px solid var(--hair); border-radius: 4px;
+  color: var(--ink-2); text-decoration: none; font: 12px var(--mono); white-space: nowrap; }
+.ext-link:hover { color: var(--accent); border-color: var(--accent); }
+.dgrid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s4); align-items: start; }
+.chart { width: 100%; height: 360px; }
+.hint { margin: var(--s2) 0 0; font-size: 11px; color: var(--ink-3); }
+
+.ladder-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s2); font: 11px var(--mono);
+  color: var(--ink-2); margin-bottom: var(--s2); }
+.ladder { display: grid; gap: 1px; font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+.lrow { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--s2);
+  padding: 2px 6px; min-height: 21px; overflow: hidden; border-radius: 2px; }
+.lbar { position: absolute; top: 0; bottom: 0; right: 0; opacity: .16; pointer-events: none; }
+.lrow.ask .lbar { background: var(--ask); } .lrow.bid .lbar { background: var(--bid); }
+.lrow.ask .lprice { color: var(--ask); } .lrow.bid .lprice { color: var(--bid); }
+.lprice, .lsize { position: relative; z-index: 1; }
+.lsize { color: var(--ink-2); }
+.lrow.marker { display: flex; justify-content: center; padding: 3px 0; color: var(--accent); font: 600 11px var(--mono);
+  border-top: 1px dashed var(--accent); border-bottom: 1px dashed var(--accent); background: var(--accent-wash); margin: 2px 0; }
+.tape { display: grid; align-content: start; gap: 0; max-height: 230px; overflow: auto; font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+.trow { display: grid; grid-template-columns: 56px 30px 42px minmax(0, 1fr) auto; gap: var(--s2); align-items: baseline;
+  padding: 3px 2px; border-bottom: 1px solid var(--hair); }
+.trow .t-time { color: var(--ink-3); font-size: 11px; }
+.trow .t-out.yes { color: var(--mid); } .trow .t-out.no { color: var(--ask); }
+.trow .t-side { color: var(--ink-2); font-size: 11px; }
+.trow .t-price { text-align: right; }
+.trow .t-size { text-align: right; color: var(--ink-2); }
+
+.event-list { display: grid; gap: 0; max-height: 320px; overflow: auto; font-size: 12px; }
+.ev { display: grid; grid-template-columns: 58px 62px minmax(0, 1fr); gap: var(--s3); align-items: baseline;
+  padding: 4px 6px; border-bottom: 1px solid var(--hair); }
+.ev .ev-time { font: 11px var(--mono); color: var(--ink-3); white-space: nowrap; }
+.ev .ev-tag { font: 600 10px var(--mono); letter-spacing: .04em; text-transform: uppercase; padding: 1px 5px;
+  border: 1px solid var(--hair); border-radius: 3px; color: var(--ink-2); text-align: center; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.ev .ev-msg { min-width: 0; overflow-wrap: anywhere; font: 11.5px/1.45 var(--mono); color: var(--ink-2); }
+.ev .ev-msg b { color: var(--ink); font-weight: 600; }
+.ev.warn { background: rgba(251,179,21,.07); } .ev.warn .ev-tag { color: var(--warn); border-color: rgba(251,179,21,.5); }
+.ev.error { background: rgba(220,60,61,.10); } .ev.error .ev-tag { color: #f08080; border-color: rgba(220,60,61,.55); }
+.ev.warn .ev-msg, .ev.error .ev-msg { color: var(--ink); }
+
+@keyframes flashUp { from { background-color: rgba(10,172,35,.30); } to { background-color: transparent; } }
+@keyframes flashDown { from { background-color: rgba(220,60,61,.30); } to { background-color: transparent; } }
+td.flash-up { animation: flashUp .65s ease-out; }
+td.flash-down { animation: flashDown .65s ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  .spot-mid.tick-up { animation: tickUp .6s ease-out; }
+  .spot-mid.tick-down { animation: tickDown .6s ease-out; }
+  @keyframes tickUp { from { color: var(--good); } to { color: var(--ink); } }
+  @keyframes tickDown { from { color: var(--crit); } to { color: var(--ink); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state.active .dot { animation: none; }
+  td.flash-up, td.flash-down, .spot-mid.tick-up, .spot-mid.tick-down { animation: none !important; }
+  .pbar-fill { transition: none; }
+}
+
+footer { padding: 0 var(--s5) var(--s5); font: 11px var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+
+@media (max-width: 1180px) {
+  .feeds-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diag-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 980px) {
+  header, main { padding-left: var(--s3); padding-right: var(--s3); }
+  footer { padding-left: var(--s3); padding-right: var(--s3); }
+  .top-grid { grid-template-columns: minmax(0, 1fr); }
+  #verdict-card, #pnl-card, #opps-card, #diag-card { grid-column: 1; grid-row: auto; }
+  .diag-list { grid-template-columns: 1fr; }
+  .opps-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dgrid { grid-template-columns: 1fr; }
+  .spots-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chart { height: 300px; }
+  .spot-mid { font-size: 25px; }
+  .viewer-host { height: 400px; }
+  .viewer-host.short { height: 340px; }
+  .telemetry-toggle .dim { display: none; }
+  .select-field select { min-width: 0; width: 100%; }
+}
+@media (max-width: 900px) {
+  .pnl-heroes, .pnl-heroes.has-marked { grid-template-columns: 1fr; }
+  .spots-grid { grid-template-columns: 1fr; }
+  .feeds-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  header { padding-left: var(--s2); padding-right: var(--s2); gap: var(--s2); }
+  .hleft { gap: 4px var(--s2); }
+  .brand small { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="hleft">
+    <div class="brand">polymarket<b>-mm</b><small>oráculo ao vivo</small></div>
+    <div id="state" class="state none" role="status"><span class="dot"></span><span id="state-text">sem sessão</span></div>
+    <span id="conn" class="conn connecting" role="status"><span class="dot"></span><span id="conn-text">conectando</span></span>
+    <div class="hfacts">
+      <div class="hfact"><span class="hfact-lbl">último lote</span><span id="f-last-batch" class="hfact-val">–</span></div>
+      <div class="hfact"><span class="hfact-lbl" title="o gravador grava em lotes de 2 s">latência</span><span id="f-lag" class="hfact-val">–</span><span id="stale-badge" class="stale-badge" hidden>alcançando o presente</span></div>
+    </div>
+  </div>
+  <div class="hcontrols">
+    <span id="paused-flag" class="paused-flag" role="status" hidden>pausado</span>
+    <button id="pause" class="toggle" type="button" aria-pressed="false">Pausar</button>
+  </div>
+</header>
+<main>
+  <div id="error" role="alert" hidden></div>
+
+  <section id="top" aria-label="Resumo de decisão">
+    <div class="top-grid">
+      <article class="card verdict-card light-unknown" id="verdict-card" aria-label="Veredito">
+        <div class="verdict-main">
+          <div class="semaforo" id="verdict-semaforo" aria-hidden="true">
+            <span class="lamp go" data-light="go"></span>
+            <span class="lamp attention" data-light="attention"></span>
+            <span class="lamp no_go" data-light="no_go"></span>
+          </div>
+          <div>
+            <span class="card-kicker">Veredito</span>
+            <div id="verdict-light" class="verdict-light num">SEM DADOS</div>
+            <div id="verdict-official" class="verdict-official"></div>
+            <div id="verdict-hedged" class="verdict-hedged" hidden></div>
+            <div id="verdict-first" class="verdict-first" hidden></div>
+          </div>
+        </div>
+        <div id="verdict-prov" class="prov" hidden>
+          <div class="prov-top">
+            <span class="chip prov-chip">provisório</span>
+            <span id="verdict-progress-text" class="num"></span>
+          </div>
+          <div class="pbar" id="verdict-progress" role="progressbar" aria-label="Horas gravadas da janela exigida" aria-valuemin="0" aria-valuemax="100">
+            <span id="verdict-progress-bar" class="pbar-fill"></span>
+          </div>
+        </div>
+        <div id="verdict-state" class="state-note" hidden></div>
+        <ul id="verdict-reasons" class="verdict-reasons"></ul>
+        <details class="criteria" id="verdict-criteria-details">
+          <summary>Critérios (100 ms e 15 ms)</summary>
+          <table class="criteria-table">
+            <thead><tr><th scope="col">Critério</th><th scope="col" class="n">Valor</th><th scope="col" class="n">Limiar</th><th scope="col" class="n">100 ms</th><th scope="col" class="n">15 ms</th></tr></thead>
+            <tbody id="verdict-criteria-body"></tbody>
+          </table>
+        </details>
+      </article>
+
+      <article class="card" id="pnl-card" aria-label="PnL simulado acumulado">
+        <div class="card-head">
+          <div>
+            <h2>PnL simulado acumulado</h2>
+            <p class="card-sub">desde o início da gravação · simulação sobre dados gravados</p>
+          </div>
+          <div class="seg" id="latency-seg" role="group" aria-label="Cenário de latência">
+            <button type="button" data-lat="100" aria-pressed="true">100 ms (casa)</button>
+            <button type="button" data-lat="15" aria-pressed="false">15 ms (AWS)</button>
+          </div>
+        </div>
+        <div class="pnl-controls">
+          <label class="cap-label" for="capital-input">Capital por mercado (US$)</label>
+          <input id="capital-input" class="cap-input num" type="number" min="1" step="any" inputmode="decimal" value="200">
+          <button id="capital-confirm" class="capital-confirm" type="button" hidden></button>
+          <span id="capital-msg" class="capital-msg" role="status"></span>
+        </div>
+        <p id="pnl-state-note" class="state-note" hidden></p>
+        <div id="pnl-progress" class="prov" hidden>
+          <div class="prov-top"><span id="pnl-progress-text" class="num"></span></div>
+          <div class="pbar" role="progressbar" aria-label="Progresso do recálculo" aria-valuemin="0" aria-valuemax="100">
+            <span id="pnl-progress-bar" class="pbar-fill"></span>
+          </div>
+        </div>
+        <div id="pnl-first" class="first-note" hidden></div>
+        <div class="pnl-heroes" id="pnl-heroes">
+          <div class="pnl-hero">
+            <span class="lbl">Líquido sem hedge</span>
+            <div id="pnl-net" class="big num">–</div>
+            <span id="pnl-cap-label" class="sub num"></span>
+          </div>
+          <div class="pnl-hero">
+            <span class="lbl">Líquido com hedge</span>
+            <div id="pnl-net-h" class="big num">–</div>
+            <span id="pnl-cap-label-h" class="sub num"></span>
+          </div>
+          <div class="pnl-hero pnl-hero-marked" id="pnl-marked-wrap" hidden>
+            <span class="lbl">Marcado a preço justo</span>
+            <div id="pnl-marked" class="big num">–</div>
+          </div>
+        </div>
+        <table class="waterfall" id="pnl-waterfall">
+          <tbody id="pnl-waterfall-body"></tbody>
+        </table>
+        <p class="ctx" id="pnl-context"></p>
+        <p class="timing num" id="pnl-timing"></p>
+      </article>
+
+      <article class="card" id="opps-card" aria-label="Oportunidades acionáveis">
+        <div class="card-head">
+          <div>
+            <h2>Oportunidades acionáveis</h2>
+            <p class="card-sub num" id="opps-capital"></p>
+          </div>
+          <span id="opps-backfill" class="chip warn-chip" hidden>contando histórico</span>
+        </div>
+        <div class="opps-metrics">
+          <div class="metric"><span class="lbl">Última hora</span><div id="opps-last-hour" class="big num">–</div></div>
+          <div class="metric"><span class="lbl">Total</span><div id="opps-total" class="big num">–</div></div>
+          <div class="metric"><span class="lbl">Abertas agora</span><div id="opps-open" class="mid num">–</div></div>
+          <div class="metric"><span class="lbl">Mediana do edge líquido</span><div id="opps-median" class="mid num">–</div></div>
+        </div>
+        <dl class="opps-break">
+          <div><dt>Por ativo</dt><dd id="opps-assets">–</dd></div>
+          <div><dt>Por ação</dt><dd id="opps-actions">–</dd></div>
+        </dl>
+        <div class="best-box">
+          <span class="lbl">Melhor oportunidade agora</span>
+          <p id="opps-best" class="best-line">–</p>
+        </div>
+        <p class="legend" id="opps-definition"></p>
+      </article>
+
+      <article class="card" id="diag-card" aria-label="Diagnóstico">
+        <h2>Como isso pode me ajudar agora</h2>
+        <div id="diag-list" class="diag-list"></div>
+      </article>
+    </div>
+    <p class="sim-note">Tudo nesta página é simulação sobre dados gravados. Nenhuma ordem é enviada.</p>
+  </section>
+
+  <section id="persp-section" aria-label="Mercados e dinheiro ao vivo">
+    <div class="section-head">
+      <h2>Mercados e dinheiro ao vivo</h2>
+      <span id="persp-loading" class="persp-loading">carregando visualizações…</span>
+    </div>
+    <div class="panel viewer-panel">
+      <div class="panel-head">
+        <div>
+          <h3>Mercados e oportunidades ao vivo</h3>
+          <p class="hint-inline">clique numa linha para abrir o detalhe na telemetria técnica</p>
+        </div>
+        <div class="btn-row">
+          <button id="only-actionable" class="toggle" type="button" aria-pressed="false">Só acionáveis</button>
+          <button id="restore-view" class="toggle plain" type="button">Restaurar visão</button>
+        </div>
+      </div>
+      <div id="viewer-markets-host" class="viewer-host">
+        <perspective-viewer id="viewer-markets"></perspective-viewer>
+      </div>
+      <div id="viewer-markets-fallback" class="viewer-fallback" hidden>
+        <p class="fallback-msg">Não foi possível carregar o Perspective do CDN. Verifique a internet e recarregue.</p>
+        <button class="toggle retry-btn" type="button" data-retry>Tentar de novo</button>
+        <div id="fallback-table-wrap" class="fb-wrap"></div>
+      </div>
+    </div>
+    <div class="panel viewer-panel">
+      <div class="panel-head">
+        <div>
+          <h3>Curva de dinheiro e quebra</h3>
+          <p class="hint-inline">o filtro de latência acompanha o seletor do card de PnL</p>
+        </div>
+        <div class="btn-row">
+          <div class="seg" id="d3-presets" role="group" aria-label="Presets do gráfico">
+            <button type="button" data-preset="curve" aria-pressed="true">Curva acumulada</button>
+            <button type="button" data-preset="by_asset" aria-pressed="false">Por ativo</button>
+            <button type="button" data-preset="by_faixa" aria-pressed="false">Por faixa de vencimento</button>
+            <button type="button" data-preset="markouts" aria-pressed="false">Markouts</button>
+          </div>
+          <button id="show-hedge" class="toggle" type="button" aria-pressed="false">Mostrar hedge</button>
+        </div>
+      </div>
+      <p id="pnl-curve-legend" class="curve-legend" hidden></p>
+      <div class="viewer-host-wrap">
+        <div id="viewer-pnl-host" class="viewer-host short">
+          <perspective-viewer id="viewer-pnl"></perspective-viewer>
+        </div>
+        <div id="viewer-pnl-empty" class="viewer-empty" hidden>aguardando o primeiro cálculo</div>
+      </div>
+      <div id="viewer-pnl-fallback" class="viewer-fallback" hidden>
+        <p class="fallback-msg">Não foi possível carregar o Perspective do CDN. Verifique a internet e recarregue.</p>
+        <button class="toggle retry-btn" type="button" data-retry>Tentar de novo</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="telemetry" aria-label="Telemetria técnica">
+    <button id="telemetry-toggle" class="telemetry-toggle" type="button" aria-expanded="false" aria-controls="telemetry-body">
+      <span class="caret" id="telemetry-caret">▸</span>
+      <span>Telemetria técnica</span>
+      <span class="dim">feeds, spot, gráfico p_fair, livro, trades e log</span>
+    </button>
+    <div id="telemetry-body" hidden>
+      <dl class="facts tech-facts">
+        <div><dt>Sessão</dt><dd id="t-session">–</dd></div>
+        <div><dt>Último lote</dt><dd id="t-last-batch">–</dd></div>
+        <div><dt>Latência do dado</dt><dd><span id="t-lag">–</span><span class="sub">o gravador grava em lotes de 2 s</span></dd></div>
+        <div><dt>Linhas/s</dt><dd><span id="t-rate">–</span><span class="sub">média móvel de 10 s</span></dd></div>
+        <div><dt>Banco</dt><dd id="t-db">–</dd></div>
+        <div><dt>Pendências</dt><dd id="t-pending">–</dd></div>
+        <div><dt>Mercados</dt><dd id="t-markets">–</dd></div>
+      </dl>
+
+      <div class="tech-section" aria-label="Saúde dos feeds">
+        <div class="section-head"><h2>Saúde dos feeds</h2></div>
+        <div id="binance-summary" class="feeds-summary">Binance no banco: <span id="binance-bank-total" class="num">–</span></div>
+        <div id="feeds" class="feeds-grid"></div>
+      </div>
+
+      <div class="tech-section" aria-label="Spot">
+        <div class="section-head"><h2>Spot</h2></div>
+        <div id="spots-empty" class="panel empty-inline">aguardando dados de spot…</div>
+        <div id="spots" class="spots-grid"></div>
+      </div>
+
+      <div class="tech-section" aria-label="Detalhe do mercado">
+        <div class="section-head"><h2>Detalhe do mercado</h2></div>
+        <label class="select-field" for="market-select">Mercado
+          <select id="market-select"></select>
+        </label>
+        <div id="detail-empty" class="panel empty-inline" hidden>sem mercados disponíveis para o detalhe.</div>
+        <div id="detail" hidden>
+          <div class="dhead">
+            <div>
+              <h2 id="d-question">–</h2>
+              <div id="d-meta" class="dmeta"></div>
+            </div>
+            <a id="d-link" class="ext-link" href="#" target="_blank" rel="noopener noreferrer" hidden>abrir na Polymarket ↗</a>
+          </div>
+          <div class="dgrid">
+            <div class="panel">
+              <div class="panel-head">
+                <h3>p_fair × Polymarket (YES) · UTC</h3>
+                <div class="seg" id="window" role="group" aria-label="Janela do gráfico"></div>
+              </div>
+              <div id="chart" class="chart" role="img" aria-label="Gráfico ao vivo de p_fair, bid e ask da Polymarket e spot"></div>
+              <p class="hint" id="chart-hint"></p>
+            </div>
+            <div>
+              <div class="panel">
+                <h3>Livro YES</h3>
+                <div class="ladder-meta" id="ladder-meta">–</div>
+                <div class="ladder" id="ladder"></div>
+              </div>
+              <div class="panel">
+                <h3>Trades recentes · UTC</h3>
+                <div class="tape" id="tape"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" aria-label="Eventos e log">
+        <div class="panel-head">
+          <h3>Eventos e log · horários em UTC</h3>
+          <button id="only-warn" class="toggle" type="button" aria-pressed="false">só avisos</button>
+        </div>
+        <div class="event-list" id="event-list"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer id="foot">aguardando dados do gravador.</footer>
+<script nonce="__NONCE__" type="module">
+const $ = (id) => document.getElementById(id);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const DASH = "–";
+const TELEMETRY_KEY = "polymarket-mm.live.telemetry-open";
+const SHOW_HEDGE_KEY = "polymarket-mm.live.show-hedge";
+const ASSET_LABEL = { btc: "BTC", eth: "ETH", sol: "SOL" };
+const ASSET_ORDER = ["btc", "eth", "sol"];
+const PRICE_DIGITS = { btc: 1, eth: 2, sol: 2 };
+const WINDOWS = [[5, "5 min"], [15, "15 min"], [60, "1 h"], [360, "6 h"]];
+const WINDOW_LABEL = { 5: "5 min", 15: "15 min", 60: "1 h", 360: "6 h" };
+const LIGHT_MAP = {
+  go: { label: "GO", cls: "go" },
+  attention: { label: "ATENÇÃO", cls: "attention" },
+  no_go: { label: "NO_GO", cls: "no_go" },
+  unknown: { label: "SEM DADOS", cls: "unknown" },
+};
+const FEEDS = [
+  { key: "binance_book", label: "Binance book", good: 5000, warn: 15000, totalKey: null },
+  { key: "binance_trade", label: "Binance trades", good: 5000, warn: 15000, totalKey: null },
+  { key: "binance_kline", label: "Binance klines", good: 75000, warn: 150000, totalKey: null },
+  { key: "deribit_iv", label: "Deribit IV", good: 15000, warn: 40000, totalKey: "deribit_iv" },
+  { key: "book_snapshots", label: "Polymarket books", good: 5000, warn: 15000, totalKey: "book_snapshots" },
+  { key: "trades", label: "Polymarket trades", good: null, warn: null, totalKey: "trades" },
+  { key: "fair_values", label: "Preço justo", good: 5000, warn: 15000, totalKey: "fair_values" },
+  { key: "feed_events", label: "Eventos do feed", good: null, warn: null, totalKey: "feed_events" },
+];
+const EVENT_LABELS = {
+  connected: "conectado",
+  disconnected: "desconectado",
+  resync_requested: "ressincronização pedida",
+  resynced: "ressincronizado",
+  tick_size_change: "tick size mudou",
+  market_resolved: "mercado resolvido",
+};
+const COLORS = {};
+const PERSP_VERSION = "3.8.0";
+const PERSP_CDN = "https://cdn.jsdelivr.net/npm";
+const PERSP_URLS = {
+  client: `${PERSP_CDN}/@finos/perspective@${PERSP_VERSION}/dist/cdn/perspective.js`,
+  viewer: `${PERSP_CDN}/@finos/perspective-viewer@${PERSP_VERSION}/dist/cdn/perspective-viewer.js`,
+  datagrid: `${PERSP_CDN}/@finos/perspective-viewer-datagrid@${PERSP_VERSION}/dist/cdn/perspective-viewer-datagrid.js`,
+  d3fc: `${PERSP_CDN}/@finos/perspective-viewer-d3fc@${PERSP_VERSION}/dist/cdn/perspective-viewer-d3fc.js`,
+};
+const ECHARTS_URL = "https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js";
+const ECHARTS_SRI = "sha384-pPi0zxBAoDu6+JXW/C68UZLvBUUtU+7zonhif43rqj7pxsGyqyqzcian2Rj37Rss";
+const MARKETS_SCHEMA = {
+  market_id: "string", mercado: "string", pergunta: "string", slug: "string", ativo: "string", horizonte: "string",
+  vencimento_ms: "datetime", acao: "string", p_fair: "float", preco_pm: "float",
+  preco_justo: "float", edge_liquido: "float", edge_liquido_pct: "float",
+  liquidez_topo: "float", tamanho: "float", ganho_esperado_usd: "float", acionavel: "boolean",
+};
+const MARKETS_COLUMNS = [
+  "mercado", "acao", "ganho_esperado_usd", "edge_liquido", "preco_pm", "preco_justo",
+  "p_fair", "tamanho", "liquidez_topo", "edge_liquido_pct", "acionavel", "horizonte",
+  "vencimento_ms", "ativo",
+];
+const numFormat = (digits) => ({ minimumFractionDigits: digits, maximumFractionDigits: digits });
+const signColors = { pos_fg_color: "#0aac23", neg_fg_color: "#dc3c3d", number_fg_mode: "color" };
+const DATAGRID_COLUMNS_CONFIG = {
+  p_fair: { number_format: numFormat(3), number_fg_mode: "disabled" },
+  preco_pm: { number_format: numFormat(3), number_fg_mode: "disabled" },
+  preco_justo: { number_format: numFormat(3), number_fg_mode: "disabled" },
+  edge_liquido: { number_format: numFormat(3), ...signColors },
+  edge_liquido_pct: { number_format: numFormat(2), number_fg_mode: "disabled" },
+  liquidez_topo: { number_format: numFormat(0), number_fg_mode: "disabled" },
+  tamanho: { number_format: numFormat(0), number_fg_mode: "disabled" },
+  ganho_esperado_usd: { number_format: numFormat(2), ...signColors },
+  vencimento_ms: { date_format: { format: "custom", timeZone: "UTC", year: "disabled", weekday: "disabled", second: "disabled", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false } },
+};
+const DATAGRID_COLUMN_SIZES = {
+  mercado: 168, acao: 60, ganho_esperado_usd: 132, edge_liquido: 82, preco_pm: 60,
+  preco_justo: 76, p_fair: 52, tamanho: 52, liquidez_topo: 88, edge_liquido_pct: 106,
+  acionavel: 64, horizonte: 64, vencimento_ms: 100, ativo: 52,
+};
+const DATAGRID_PRESET = {
+  plugin: "Datagrid", columns: MARKETS_COLUMNS, group_by: [], split_by: [],
+  sort: [["ganho_esperado_usd", "desc"]], filter: [],
+  columns_config: DATAGRID_COLUMNS_CONFIG,
+};
+const DATAGRID_PLUGIN_CONFIG = {
+  columns: Object.fromEntries(Object.entries(DATAGRID_COLUMN_SIZES).map(([k, v]) => [k, { column_size_override: v }])),
+  scroll_lock: false, edit_mode: "READ_ONLY",
+};
+const PNL_SCHEMA = {
+  ts: "datetime", ativo: "string", faixa: "string", latencia_ms: "integer",
+  pnl_usd: "float", pnl_hedge_usd: "float", pnl_acum_usd: "float", pnl_acum_hedge_usd: "float",
+  liquidacao_usd: "float", pnl_marcado_usd: "float",
+  pnl_marcado_acum_usd: "float", pnl_marcado_acum_hedge_usd: "float",
+  ganho_bruto_usd: "float", selecao_adversa_usd: "float", markout_30s_usd: "float",
+  fills: "integer", volume_usd: "float",
+};
+
+const nfCache = new Map();
+function nf(digits) {
+  let f = nfCache.get(digits);
+  if (!f) {
+    f = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    nfCache.set(digits, f);
+  }
+  return f;
+}
+function isNum(v) { return typeof v === "number" && Number.isFinite(v); }
+function fmt(v, digits = 2) { return isNum(v) ? nf(digits).format(v) : DASH; }
+function signed(v, digits) {
+  if (!isNum(v)) return DASH;
+  const r = Number(v.toFixed(digits));
+  return (r > 0 ? "+" : "") + nf(digits).format(v);
+}
+function fmtUsd(v, digits = 2) { return isNum(v) ? "US$ " + nf(digits).format(v) : DASH; }
+function fmtSignedUsd(v) {
+  if (!isNum(v)) return DASH;
+  const r = Number(v.toFixed(2));
+  const sign = r > 0 ? "+" : r < 0 ? "-" : "";
+  return sign + "US$ " + nf(2).format(Math.abs(v));
+}
+function signClass(v) { return !isNum(v) ? "" : v > 0 ? "pos" : v < 0 ? "neg" : ""; }
+function fmtEdgeProb(edge) {
+  if (!isNum(edge)) return DASH;
+  const c = edge * 100;
+  const r = Number(c.toFixed(1));
+  if (r === 0) return "0,0¢";
+  return (r > 0 ? "+" : "") + nf(1).format(c) + "¢";
+}
+function fmtPrice(v, asset) { return fmt(v, PRICE_DIGITS[asset] ?? 2); }
+function fmtStrike(v, asset) {
+  if (!isNum(v)) return DASH;
+  return Number.isInteger(v) ? fmt(v, 0) : fmt(v, PRICE_DIGITS[asset] ?? 2);
+}
+function fmtMetric(v) {
+  if (!isNum(v)) return DASH;
+  const a = Math.abs(v);
+  if (a >= 100) return fmt(v, 1);
+  if (a >= 1) return fmt(v, 2);
+  if (a === 0) return "0";
+  return fmt(v, 3);
+}
+function fmtBytes(n) {
+  if (!isNum(n)) return DASH;
+  const a = Math.abs(n);
+  if (a < 1024) return fmt(n, 0) + " B";
+  if (a < 1048576) return fmt(n / 1024, 1) + " kB";
+  if (a < 1073741824) return fmt(n / 1048576, 1) + " MB";
+  return fmt(n / 1073741824, 2) + " GB";
+}
+function fmtAge(ms) {
+  if (!isNum(ms)) return DASH;
+  const a = Math.max(0, ms);
+  if (a < 1000) return Math.round(a) + " ms";
+  if (a < 10000) return fmt(a / 1000, 1) + " s";
+  if (a < 60000) return fmt(a / 1000, 0) + " s";
+  if (a < 3600000) return fmt(a / 60000, 1) + " min";
+  return fmt(a / 3600000, 1) + " h";
+}
+function p2(n) { return String(n).padStart(2, "0"); }
+function fmtSession(ms) {
+  if (!isNum(ms)) return DASH;
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return Math.floor(t / 3600) + "h " + p2(Math.floor(t % 3600 / 60)) + "m " + p2(t % 60) + "s";
+}
+function fmtCountdown(ms) {
+  if (!isNum(ms)) return DASH;
+  if (ms <= 0) return "vencido";
+  const t = Math.ceil(ms / 1000);
+  const d = Math.floor(t / 86400), h = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  if (d > 0) return d + "d " + p2(h) + "h " + p2(m) + "m";
+  if (h > 0) return p2(h) + "h " + p2(m) + "m " + p2(s) + "s";
+  return p2(m) + "m " + p2(s) + "s";
+}
+function fmtRemain(ms) {
+  if (!isNum(ms)) return DASH;
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  if (t < 60) return t + " s";
+  return Math.floor(t / 60) + "m " + p2(t % 60) + "s";
+}
+function fmtSize(v) {
+  if (!isNum(v)) return DASH;
+  const a = Math.abs(v);
+  if (a >= 1e6) return fmt(v / 1e6, 1) + "M";
+  if (a >= 1e4) return fmt(v / 1e3, 0) + "k";
+  if (a >= 100) return fmt(v, 0);
+  return fmt(v, 1);
+}
+function utcClock(ms, withSec = true) {
+  if (!isNum(ms)) return DASH;
+  const d = new Date(ms);
+  return p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()) + (withSec ? ":" + p2(d.getUTCSeconds()) : "");
+}
+function utcDayClock(ms) {
+  if (!isNum(ms)) return DASH;
+  const d = new Date(ms);
+  return p2(d.getUTCDate()) + "/" + p2(d.getUTCMonth() + 1) + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()) + " UTC";
+}
+function utcAxis(ms, windowMin) {
+  if (!isNum(ms)) return "";
+  return windowMin >= 60 ? utcClock(ms, false) : utcClock(ms, true);
+}
+function reducedMotion() {
+  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+function el(tag, props, ...kids) {
+  const node = Object.assign(document.createElement(tag), props || {});
+  for (const kid of kids.flat()) if (kid != null) node.append(kid);
+  return node;
+}
+function setText(node, text) {
+  if (!node || node._lastText === text) return;
+  node._lastText = text;
+  node.textContent = text;
+}
+function setClass(node, cls) {
+  if (!node || node._lastClass === cls) return;
+  node._lastClass = cls;
+  node.className = cls;
+}
+function setHidden(node, hidden) {
+  if (!node) return;
+  if (node.hidden !== hidden) node.hidden = hidden;
+}
+function svgEl(tag, attrs) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+  return node;
+}
+
+const S = {
+  hello: false, conn: "connecting", paused: false,
+  session: null, dbPath: null,
+  money: null, liveMoney: null, latency: "100", latencyTouched: false, pnlHasMarked: false,
+  capitalDirty: false, capitalError: "", capitalTimer: null, capitalInFlight: false,
+  capitalLastSent: null, capitalConfirmed: null, capitalQueued: null, capitalConfirmValue: null,
+  markets: [], marketMap: new Map(), selectSig: "",
+  fair: new Map(), books: new Map(), spot: new Map(), deribit: new Map(),
+  totals: {}, newest: {}, spark: {}, samples: {}, localTotals: {},
+  lastBatchLocalMs: null, lastBatchServerMs: null, lag: null, stale: false,
+  dbBytes: null, walBytes: null, offsetSamples: [],
+  trades: [], feedItems: [], lastStatus: null, lastStatusTs: null,
+  selected: null, userPicked: false, pickedInfo: null,
+  detail: { cid: null, token: 0, points: [], buffer: [], loaded: false, loading: false, error: null },
+  spotSeries: new Map(), spotTokens: new Map(),
+  windowMin: 5, onlyWarn: false, showHedge: false,
+  telemetryOpen: false,
+  echartsState: "none", chart: null,
+  allowFlash: false, renderPending: false,
+  verdictDirty: true, pnlDirty: true, oppsDirty: true, diagDirty: true, oppsKey: null,
+  ladderDirty: true, detailHeaderCid: null,
+  fallbackTableDirty: true,
+  chartDirty: true, spotDirty: true, tradesDirty: true, feedDirty: true, needResize: false,
+};
+const PS = {
+  state: "idle", token: 0, worker: null, table1: null, table2: null,
+  viewer1: null, viewer2: null, ids: new Set(),
+  lmPending: false, lmBusy: false, pnlPending: null, pnlBusy: false,
+  lastPnlMs: null, preset: "curve", onlyActionable: false, retry: 0, clickBound: false,
+};
+let fairToken = 0;
+let rafId = 0;
+
+// ---------- time sync ----------
+function noteServerTime(serverMs) {
+  if (!isNum(serverMs)) return;
+  S.offsetSamples.push(serverMs - Date.now());
+  if (S.offsetSamples.length > 12) S.offsetSamples.shift();
+}
+function serverNow() {
+  if (!S.offsetSamples.length) return Date.now();
+  let max = S.offsetSamples[0];
+  for (const v of S.offsetSamples) if (v > max) max = v;
+  return Date.now() + max;
+}
+
+// ---------- rolling rates ----------
+function pushSample(key, t, n) {
+  let arr = S.samples[key];
+  if (!arr) arr = S.samples[key] = [];
+  arr.push([t, n]);
+  while (arr.length && t - arr[0][0] > 30000) arr.shift();
+}
+function rateFor(key) {
+  const arr = S.samples[key];
+  if (!arr || !arr.length) return null;
+  const lastT = arr[arr.length - 1][0];
+  const recent = arr.filter(([t]) => lastT - t < 10000);
+  if (!recent.length) return null;
+  let sum = 0;
+  for (const p of recent) sum += p[1];
+  const gap = arr.length > 1 ? Math.max(0.5, (lastT - arr[arr.length - 2][0]) / 1000) : 2;
+  const span = Math.max(gap, (lastT - recent[0][0]) / 1000 + gap);
+  return sum / span;
+}
+
+// ---------- series helpers ----------
+function dedupeByTs(sorted) {
+  const out = [];
+  let last = -Infinity;
+  for (const p of sorted) {
+    if (!(p[0] > last)) continue;
+    last = p[0];
+    out.push(p);
+  }
+  return out;
+}
+function mergeSeries(a, b) {
+  if (!b || !b.length) return a;
+  const out = a.slice();
+  for (const p of b) if (!out.length || p[0] > out[out.length - 1][0]) out.push(p);
+  return out;
+}
+function appendSeriesPoint(points, p) {
+  const last = points.length ? points[points.length - 1][0] : -Infinity;
+  if (!(p[0] > last)) return false;
+  points.push(p);
+  return true;
+}
+function trimToWindow(points, cutoff) {
+  let i = 0;
+  while (i < points.length && points[i][0] < cutoff) i++;
+  if (i > 1) points.splice(0, i - 1);
+}
+
+// ---------- header ----------
+function setConn(state) {
+  S.conn = state;
+  const label = state === "live" ? "ao vivo" : state === "reconnecting" ? "reconectando" : "conectando";
+  setClass($("conn"), "conn " + state);
+  setText($("conn-text"), label);
+}
+function recorderState() {
+  if (!S.session) return { cls: "none", text: "sem sessão" };
+  if (S.session.ended_ms != null) return { cls: "stopped", text: "parado" };
+  if (S.lastBatchLocalMs == null || Date.now() - S.lastBatchLocalMs >= 10000) return { cls: "stale", text: "sem lote" };
+  return { cls: "active", text: "ativo" };
+}
+function updateHeader() {
+  const st = recorderState();
+  setClass($("state"), "state " + st.cls);
+  setText($("state-text"), st.text);
+  const age = S.lastBatchLocalMs == null ? null : Math.max(0, Date.now() - S.lastBatchLocalMs);
+  const ageTxt = age == null ? DASH : age < 10000 ? Math.round(age) + " ms" : fmt(age / 1000, 1) + " s";
+  setText($("f-last-batch"), ageTxt);
+  setText($("t-last-batch"), ageTxt);
+  if (S.lag && isNum(S.lag.min) && isNum(S.lag.max)) {
+    setText($("f-lag"), S.lag.min === S.lag.max ? fmt(S.lag.min, 0) + " ms" : fmt(S.lag.min, 0) + "–" + fmt(S.lag.max, 0) + " ms");
+  } else setText($("f-lag"), DASH);
+  setHidden($("f-lag"), S.stale);
+  setHidden($("stale-badge"), !S.stale);
+}
+function updateTelemetryFacts() {
+  const s = S.session;
+  if (s && isNum(s.started_ms)) {
+    const end = s.ended_ms != null ? s.ended_ms : serverNow();
+    setText($("t-session"), fmtSession(end - s.started_ms));
+  } else setText($("t-session"), DASH);
+  const r = rateFor("__total");
+  setText($("t-rate"), r == null ? DASH : fmt(r, 1));
+  setText($("t-lag"), $("f-lag")._lastText || DASH);
+  setText($("t-db"), S.dbBytes == null ? DASH : fmtBytes(S.dbBytes) + (S.walBytes != null ? " + " + fmtBytes(S.walBytes) + " WAL" : ""));
+  const st = S.lastStatus;
+  if (st) {
+    const rec = st.reconnects && typeof st.reconnects === "object" ? st.reconnects : {};
+    setText($("t-pending"), (st.pending_rows == null ? DASH : fmt(Number(st.pending_rows), 0)) + " pend. · rec PM "
+      + fmt(Number(rec.polymarket ?? 0), 0) + " BN " + fmt(Number(rec.binance ?? 0), 0) + " DR " + fmt(Number(rec.deribit_failures ?? 0), 0));
+  } else setText($("t-pending"), DASH);
+  setText($("t-markets"), fmt(S.markets.length, 0));
+}
+
+function isFirstCycleMoney(money) {
+  return !!(money && money.status === "computing" && !isNum(money.computed_ms));
+}
+function progressCounts(money) {
+  const p = money && money.progress;
+  if (!p || !isNum(p.done) || !isNum(p.total)) return "";
+  return fmt(p.done, 0) + "/" + fmt(p.total, 0);
+}
+function verdictValueLabel(raw) {
+  if (raw == null) return "";
+  const key = String(raw).trim().toLowerCase();
+  if (!key || key === "pending") return "";
+  if (key === "insufficient_data") return "dados insuficientes";
+  if (key === "go") return "GO";
+  if (key === "go_conditional_aws") return "GO só com AWS";
+  if (key === "no_go") return "NO_GO";
+  return String(raw).trim().toUpperCase();
+}
+function pendingCapitalDiffers(money) {
+  return !!(money && isNum(money.pending_capital) && isNum(money.capital)
+    && Math.abs(money.pending_capital - money.capital) > 1e-9);
+}
+function moneyHasMarked(money) {
+  if (!money) return false;
+  const scs = money.scenarios;
+  if (scs && typeof scs === "object") {
+    for (const sc of Object.values(scs)) {
+      if (sc && typeof sc === "object" && (isNum(sc.marked_usd) || isNum(sc.liquidation_usd))) return true;
+    }
+  }
+  const cols = money.pnl_rows && typeof money.pnl_rows === "object" && money.pnl_rows.columns
+    && typeof money.pnl_rows.columns === "object" ? money.pnl_rows.columns : null;
+  if (cols && (Array.isArray(cols.pnl_marcado_acum_usd) || Array.isArray(cols.liquidacao_usd))) return true;
+  return false;
+}
+function updatePnlEmptyLegend() {
+  const show = isFirstCycleMoney(S.money) && PS.state !== "failed";
+  setHidden($("viewer-pnl-empty"), !show);
+}
+
+// ---------- top: verdict ----------
+function renderVerdict() {
+  const money = S.money;
+  const first = isFirstCycleMoney(money);
+  const v = money && money.verdict ? money.verdict : null;
+  const lightKey = first ? "unknown" : (v && LIGHT_MAP[v.light] ? v.light : "unknown");
+  const meta = LIGHT_MAP[lightKey];
+  setText($("verdict-light"), first ? "CALCULANDO" : meta.label);
+  setClass($("verdict-card"), "card verdict-card light-" + meta.cls + (first ? " is-calculating" : ""));
+  for (const dot of document.querySelectorAll("#verdict-semaforo .lamp")) {
+    dot.classList.toggle("lit", !first && dot.getAttribute("data-light") === lightKey);
+  }
+  if (first) {
+    const counts = progressCounts(money);
+    setText($("verdict-first"), "primeiro cálculo em andamento" + (counts ? " · " + counts + " mercados" : ""));
+    setHidden($("verdict-first"), false);
+  } else {
+    setText($("verdict-first"), "");
+    setHidden($("verdict-first"), true);
+  }
+  const obs = money && money.window && isNum(money.window.observed_hours) ? money.window.observed_hours : null;
+  const req = money && money.window && isNum(money.window.required_hours) ? money.window.required_hours : null;
+  const prov = first ? (obs != null && req != null && obs < req) : !!(v && v.is_provisional);
+  setHidden($("verdict-prov"), !prov);
+  if (prov) {
+    setText($("verdict-progress-text"), fmt(obs, 1) + " h de " + fmt(req, 0) + " h gravadas");
+    const pct = obs != null && req ? Math.max(0, Math.min(100, obs / req * 100)) : 0;
+    $("verdict-progress-bar").style.width = pct.toFixed(1) + "%";
+    $("verdict-progress").setAttribute("aria-valuenow", String(Math.round(pct)));
+    $("verdict-progress").setAttribute("aria-valuetext", fmt(obs, 1) + " h de " + fmt(req, 0) + " h gravadas");
+  }
+  let official = "";
+  if (!first && v) {
+    const off = verdictValueLabel(v.official);
+    const provLabel = verdictValueLabel(v.provisional);
+    if (off) official = "oficial: " + off;
+    if (provLabel) official += (official ? " · " : "") + "provisório: " + provLabel;
+  }
+  setText($("verdict-official"), official);
+  setHidden($("verdict-official"), !official);
+  const vh = money && money.verdict_hedged ? money.verdict_hedged : null;
+  const hedgedTxt = !first && vh && vh.light && vh.light !== lightKey && LIGHT_MAP[vh.light]
+    ? "Com hedge: " + LIGHT_MAP[vh.light].label : "";
+  setText($("verdict-hedged"), hedgedTxt);
+  setHidden($("verdict-hedged"), !hedgedTxt);
+  let note = "", noteCls = "state-note";
+  if (!money) note = "sem dados de money no servidor ainda.";
+  else if (money.status === "empty") note = "Ainda sem dados suficientes para o veredito.";
+  else if (money.status === "error") { note = "Erro no cálculo: " + (money.error || "desconhecido"); noteCls += " crit"; }
+  else if (!first && money.status === "computing" && pendingCapitalDiffers(money)) {
+    note = "recalculando com o novo capital, veredito antigo mantido.";
+  }
+  setText($("verdict-state"), note);
+  setHidden($("verdict-state"), !note);
+  setClass($("verdict-state"), noteCls);
+
+  setHidden($("verdict-reasons"), first);
+  setHidden($("verdict-criteria-details"), first);
+  if (first) {
+    $("verdict-reasons").replaceChildren();
+    $("verdict-criteria-body").replaceChildren();
+    return;
+  }
+  const reasons = v && Array.isArray(v.reasons) ? v.reasons : [];
+  const reasonNodes = reasons.map((r) => el("li", null, String(r)));
+  if (!reasonNodes.length) reasonNodes.push(el("li", { className: "dim" }, "sem razões registradas."));
+  $("verdict-reasons").replaceChildren(...reasonNodes);
+
+  const criteria = v && Array.isArray(v.criteria) ? v.criteria : [];
+  const rows = [];
+  for (const c of criteria) {
+    const passCell = (ok) => ok === true ? el("span", { className: "pass ok" }, "passou")
+      : ok === false ? el("span", { className: "pass no" }, "falhou")
+      : el("span", { className: "pass na" }, DASH);
+    rows.push(el("tr", null,
+      el("td", null, String(c.label || c.key || DASH)),
+      el("td", { className: "n" }, fmtMetric(c.value)),
+      el("td", { className: "n" }, fmtMetric(c.threshold)),
+      el("td", { className: "n" }, passCell(c.pass_100)),
+      el("td", { className: "n" }, passCell(c.pass_15))));
+  }
+  if (!rows.length) rows.push(el("tr", null, el("td", { colSpan: 5, className: "dim" }, "sem critérios disponíveis.")));
+  $("verdict-criteria-body").replaceChildren(...rows);
+}
+
+// ---------- top: pnl ----------
+function updateLatencyButtons() {
+  for (const btn of $("latency-seg").children) {
+    btn.setAttribute("aria-pressed", String(btn.getAttribute("data-lat") === S.latency));
+  }
+}
+function renderPnl() {
+  const money = S.money;
+  const first = isFirstCycleMoney(money);
+  const scenario = !first && money && money.scenarios ? money.scenarios[S.latency] : null;
+  const hasScenario = scenario && typeof scenario === "object" && isNum(scenario.net_usd);
+  const computing = !!(money && money.status === "computing");
+  const pending = money && isNum(money.pending_capital) ? money.pending_capital : null;
+  updateLatencyButtons();
+  const input = $("capital-input");
+  const targetCap = money ? (isNum(pending) ? pending : isNum(money.capital) ? money.capital : null) : null;
+  if (S.capitalDirty && !S.capitalInFlight && S.capitalQueued == null && targetCap != null
+    && S.capitalLastSent != null && Math.abs(targetCap - S.capitalLastSent) < 1e-9) {
+    const typed = parseCapital(input.value);
+    if (document.activeElement !== input && (typed == null || Math.abs(typed - targetCap) < 1e-9)) {
+      S.capitalDirty = false;
+    }
+  }
+  if (!S.capitalDirty && document.activeElement !== input && targetCap != null) {
+    if (Number(input.value) !== targetCap) input.value = String(targetCap);
+  }
+  setText($("capital-msg"), S.capitalError);
+  const counts = progressCounts(money);
+  setHidden($("pnl-heroes"), first);
+  setHidden($("pnl-first"), !first);
+  if (first) {
+    setText($("pnl-first"), "primeiro cálculo em andamento" + (counts ? " · " + counts : ""));
+    $("pnl-waterfall-body").replaceChildren();
+    setHidden($("pnl-waterfall"), true);
+    setText($("pnl-context"), "");
+  }
+  setText($("pnl-net"), hasScenario ? fmtSignedUsd(scenario.net_usd) : DASH);
+  setText($("pnl-net-h"), hasScenario ? fmtSignedUsd(scenario.net_hedged_usd) : DASH);
+  setClass($("pnl-net"), "big num " + (hasScenario ? signClass(scenario.net_usd) : ""));
+  setClass($("pnl-net-h"), "big num " + (hasScenario ? signClass(scenario.net_hedged_usd) : ""));
+  const capTxt = money && isNum(money.capital) ? "capital US$ " + fmt(money.capital, 2) + " por mercado" : "";
+  setText($("pnl-cap-label"), capTxt);
+  setText($("pnl-cap-label-h"), capTxt);
+  const hasMarked = !!(hasScenario && isNum(scenario.marked_usd));
+  setHidden($("pnl-marked-wrap"), first || !hasMarked);
+  $("pnl-heroes").classList.toggle("has-marked", !first && hasMarked);
+  if (hasMarked) {
+    setText($("pnl-marked"), fmtSignedUsd(scenario.marked_usd));
+    setClass($("pnl-marked"), "big num " + signClass(scenario.marked_usd));
+  }
+
+  let note = "", noteCls = "state-note";
+  if (!money) note = "sem dados de PnL no servidor ainda.";
+  else if (money.status === "empty") note = "Ainda sem dados suficientes para simular o PnL.";
+  else if (money.status === "error") { note = "Erro no cálculo: " + (money.error || "desconhecido"); noteCls += " crit"; }
+  setText($("pnl-state-note"), note);
+  setHidden($("pnl-state-note"), !note);
+  setClass($("pnl-state-note"), noteCls);
+
+  const prog = $("pnl-progress");
+  if (!first && (computing || pending != null)) {
+    const pendingDiff = pendingCapitalDiffers(money);
+    setHidden(prog, false);
+    setClass(prog, "prov" + (pendingDiff ? "" : " updating"));
+    const p = money ? money.progress : null;
+    const done = p && isNum(p.done) ? p.done : null;
+    const total = p && isNum(p.total) ? p.total : null;
+    const pct = done != null && total ? Math.max(0, Math.min(100, done / total * 100)) : 0;
+    let txt;
+    if (pendingDiff) txt = "recalculando para US$ " + fmt(pending, 2) + " por mercado" + (counts ? " · " + counts : "");
+    else txt = "atualizando" + (counts ? " · " + counts : "");
+    setText($("pnl-progress-text"), txt);
+    $("pnl-progress-bar").style.width = pct.toFixed(1) + "%";
+    const bar = prog.querySelector(".pbar");
+    if (bar) {
+      bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+      bar.setAttribute("aria-valuetext", txt);
+    }
+  } else {
+    setHidden(prog, true);
+    setClass(prog, "prov");
+  }
+
+  const wf = $("pnl-waterfall");
+  if (hasScenario) {
+    setHidden(wf, false);
+    const rows = [];
+    const addRow = (label, val, kind, opts) => {
+      const o = opts || {};
+      const cls = [kind === "total" ? "total" : "", o.cls || ""].filter(Boolean).join(" ");
+      const th = el("th", { scope: "row" }, el("span", null, label));
+      if (o.sub) th.append(el("span", { className: "wf-sub" }, o.sub));
+      rows.push(el("tr", { className: cls }, th,
+        el("td", { className: o.valCls || signClass(val) }, fmtSignedUsd(val))));
+    };
+    addRow("Ganho bruto de edge", scenario.gross_edge_usd, "comp");
+    const hz = scenario.adverse_selection_by_horizon;
+    let adverseSub = null;
+    if (hz && typeof hz === "object") {
+      const hv = (k) => hz[k] != null && isNum(Number(hz[k])) ? fmtSignedUsd(Number(hz[k])) : DASH;
+      adverseSub = "5 s: " + hv("5000") + " · 30 s: " + hv("30000") + " · 5 min: " + hv("300000");
+    }
+    addRow("Seleção adversa", scenario.adverse_selection_usd, "comp", adverseSub ? { sub: adverseSub } : null);
+    addRow("Taxas", scenario.fees_usd, "comp");
+    addRow("Rewards", scenario.reward_usd, "comp");
+    const hasMarkedField = isNum(scenario.marked_usd);
+    const hasLiqField = isNum(scenario.liquidation_usd);
+    if (hasMarkedField || hasLiqField) {
+      addRow("Variação do inventário", scenario.other_usd, "comp");
+      if (hasMarkedField) addRow("Resultado marcado a preço justo", scenario.marked_usd, "total");
+      if (hasLiqField) {
+        const openN = scenario.open_inventory_markets;
+        let liqSub = null;
+        if (isNum(openN)) {
+          liqSub = fmt(openN, 0) + (openN === 1 ? " mercado com posição aberta" : " mercados com posição aberta");
+        }
+        addRow("Custo de zerar as posições abertas", scenario.liquidation_usd, "comp", liqSub ? { sub: liqSub } : null);
+      }
+    } else {
+      addRow("Inventário e marcação final", scenario.other_usd, "comp");
+    }
+    addRow("Líquido sem hedge", scenario.net_usd, "total");
+    const hedgeNeg = isNum(scenario.hedge_usd) && scenario.hedge_usd < 0;
+    addRow(hedgeNeg ? "custo do hedge" : "Hedge", scenario.hedge_usd, "comp",
+      hedgeNeg ? { cls: "hedge-cost", valCls: "neg" } : null);
+    addRow("Líquido com hedge", scenario.net_hedged_usd, "total");
+    $("pnl-waterfall-body").replaceChildren(...rows);
+    const parts = [];
+    if (isNum(scenario.half_spread)) parts.push("half-spread h = " + fmt(scenario.half_spread, 3) + " (melhor h escolhido dentro da amostra)");
+    if (isNum(scenario.fills)) parts.push(fmt(scenario.fills, 0) + " fills");
+    const quoted = isNum(scenario.markets_quoted) ? fmt(scenario.markets_quoted, 0) : DASH;
+    const totalM = isNum(scenario.markets_total) ? " de " + fmt(scenario.markets_total, 0) : "";
+    parts.push(quoted + totalM + " mercados cotados");
+    if (isNum(scenario.markets_filled)) parts.push(fmt(scenario.markets_filled, 0) + " com fill");
+    if (isNum(scenario.markets_positive)) parts.push(fmt(scenario.markets_positive, 0) + " positivos");
+    setText($("pnl-context"), parts.join(" · "));
+  } else {
+    setHidden(wf, true);
+    $("pnl-waterfall-body").replaceChildren();
+    setText($("pnl-context"), "");
+  }
+  updateCurveLegend();
+  updatePnlEmptyLegend();
+  updatePnlDynamic();
+}
+function updateCurveLegend() {
+  const el = $("pnl-curve-legend");
+  const money = S.money;
+  const scenario = !isFirstCycleMoney(money) && money && money.scenarios ? money.scenarios[S.latency] : null;
+  const hasMarked = !!(scenario && isNum(scenario.marked_usd) && isNum(scenario.liquidation_usd));
+  if (PS.preset === "curve" && hasMarked) {
+    setText(el, "Curva marcada a preço justo. Zerar as posições abertas agora custaria "
+      + fmtUsd(Math.abs(scenario.liquidation_usd)) + ", já descontado no líquido do card.");
+    setHidden(el, false);
+  } else {
+    setText(el, "");
+    setHidden(el, true);
+  }
+}
+function updatePnlDynamic() {
+  const money = S.money;
+  const tm = $("pnl-timing");
+  if (!money || !isNum(money.computed_ms)) { setText(tm, ""); return; }
+  const nowS = serverNow();
+  const parts = ["calculado há " + fmtAge(Math.max(0, nowS - money.computed_ms))];
+  if (isNum(money.runtime_sec)) parts.push("cálculo levou " + fmt(money.runtime_sec, 2) + " s");
+  if (isNum(money.next_run_ms)) {
+    const rem = money.next_run_ms - nowS;
+    parts.push(rem > 0 ? "próximo em " + fmtRemain(rem) : "próximo pendente");
+  }
+  if (money.status === "computing") parts.push("recalculando");
+  setText(tm, parts.join(" · "));
+}
+
+// ---------- top: opportunities ----------
+function renderOpps() {
+  const lm = S.liveMoney;
+  const opp = lm && lm.opportunities ? lm.opportunities : null;
+  setHidden($("opps-backfill"), !((opp && opp.backfill_done === false) || (lm && lm.catching_up === true)));
+  if (!lm || !opp) {
+    setText($("opps-last-hour"), DASH);
+    setText($("opps-total"), DASH);
+    setText($("opps-open"), DASH);
+    setText($("opps-median"), DASH);
+    setText($("opps-assets"), DASH);
+    setText($("opps-actions"), DASH);
+    setText($("opps-capital"), "");
+    setText($("opps-definition"), "sem dados de oportunidades no servidor ainda.");
+    $("opps-best").replaceChildren(el("span", { className: "dim" }, "sem dados de oportunidades."));
+    return;
+  }
+  setText($("opps-last-hour"), fmt(opp.last_hour, 0));
+  setText($("opps-total"), fmt(opp.total, 0));
+  setText($("opps-open"), fmt(opp.open, 0));
+  setText($("opps-median"), isNum(opp.median_edge_net) ? fmt(opp.median_edge_net * 100, 1) + "¢" : DASH);
+  setText($("opps-capital"), isNum(lm.capital) ? "capital US$ " + fmt(lm.capital, 2) + " por mercado" : "");
+  const byAsset = opp.by_asset && typeof opp.by_asset === "object" ? Object.entries(opp.by_asset) : [];
+  setText($("opps-assets"), byAsset.length
+    ? byAsset.map(([k, v]) => (ASSET_LABEL[k] || String(k).toUpperCase()) + " " + fmt(Number(v), 0)).join(" · ")
+    : "sem quebra");
+  const byAction = opp.by_action && typeof opp.by_action === "object" ? opp.by_action : {};
+  const actParts = [];
+  if (byAction.buy_yes != null) actParts.push("BUY YES " + fmt(Number(byAction.buy_yes), 0));
+  if (byAction.buy_no != null) actParts.push("BUY NO " + fmt(Number(byAction.buy_no), 0));
+  setText($("opps-actions"), actParts.length ? actParts.join(" · ") : "sem quebra");
+  setText($("opps-definition"), lm.definition || "");
+  const rows = Array.isArray(lm.rows) ? lm.rows : [];
+  const best = rows
+    .filter((r) => r && r.acionavel && r.acao && isNum(r.ganho_esperado_usd))
+    .sort((a, b) => b.ganho_esperado_usd - a.ganho_esperado_usd)[0];
+  const box = $("opps-best");
+  if (!best) {
+    box.replaceChildren(el("span", { className: "dim" }, "nenhuma oportunidade acionável agora."));
+    return;
+  }
+  const action = best.acao === "BUY YES" ? "Comprar YES" : best.acao === "BUY NO" ? "Comprar NO" : String(best.acao);
+  const head = action + " em " + (best.mercado || best.ativo || "mercado");
+  const priceBits = [];
+  if (isNum(best.preco_pm)) priceBits.push("paga " + fmt(best.preco_pm, 3));
+  if (isNum(best.preco_justo)) priceBits.push("justo " + fmt(best.preco_justo, 3));
+  if (isNum(best.edge_liquido)) priceBits.push("sobra " + fmt(best.edge_liquido * 100, 1) + "¢ por share");
+  const tailBits = [];
+  if (isNum(best.custo_usd) && isNum(best.tamanho)) {
+    let buy = "Com " + fmtUsd(best.custo_usd) + " compra " + fmt(best.tamanho, 0) + " shares";
+    if (isNum(best.liquidez_topo)) buy += " (" + fmt(best.liquidez_topo, 0) + " no topo)";
+    tailBits.push(buy);
+  } else if (isNum(best.tamanho)) {
+    let buy = "Compra " + fmt(best.tamanho, 0) + " shares";
+    if (isNum(best.liquidez_topo)) buy += " (" + fmt(best.liquidez_topo, 0) + " no topo)";
+    tailBits.push(buy);
+  }
+  if (isNum(best.ganho_esperado_usd)) tailBits.push("Ganho esperado " + fmtUsd(best.ganho_esperado_usd));
+  let rest = "";
+  if (priceBits.length) rest += ": " + priceBits.join(", ") + ".";
+  else rest += ".";
+  if (tailBits.length) rest += " " + tailBits.join(". ") + ".";
+  box.replaceChildren(el("strong", null, head), rest);
+}
+
+// ---------- top: diagnosis ----------
+function renderDiag() {
+  const money = S.money;
+  const items = money && Array.isArray(money.diagnosis) ? money.diagnosis : [];
+  const root = $("diag-list");
+  if (!items.length) {
+    const msg = isFirstCycleMoney(money) ? "disponível quando o primeiro cálculo terminar." : "sem diagnóstico disponível.";
+    root.replaceChildren(el("div", { className: "empty-inline" }, msg));
+    return;
+  }
+  const tones = new Set(["good", "warn", "bad", "neutral"]);
+  root.replaceChildren(...items.map((it) => {
+    const tone = tones.has(it.tone) ? it.tone : "neutral";
+    return el("div", { className: "diag-item tone-" + tone },
+      el("h3", { className: "diag-title" }, String(it.title || DASH)),
+      el("p", { className: "diag-text" }, String(it.text || "")));
+  }));
+}
+function liveMoneyKey(lm) {
+  if (!lm || !lm.opportunities) return lm ? "no-opps" : "none";
+  const o = lm.opportunities;
+  const rows = Array.isArray(lm.rows) ? lm.rows : [];
+  let best = null;
+  for (const r of rows) {
+    if (r && r.acionavel && r.acao && isNum(r.ganho_esperado_usd)) {
+      if (!best || r.ganho_esperado_usd > best.ganho_esperado_usd) best = r;
+    }
+  }
+  return JSON.stringify([
+    lm.capital, lm.definition || "", lm.catching_up === true, o.backfill_done, o.total, o.last_hour, o.open, o.median_edge_net,
+    o.by_asset || null, o.by_action || null,
+    best ? [best.mercado, best.ativo, best.acao, best.preco_pm, best.preco_justo,
+      best.edge_liquido, best.custo_usd, best.tamanho, best.liquidez_topo, best.ganho_esperado_usd] : null,
+  ]);
+}
+function applyLiveMoney(lm) {
+  S.liveMoney = lm || null;
+  const key = liveMoneyKey(S.liveMoney);
+  if (key !== S.oppsKey) { S.oppsKey = key; S.oppsDirty = true; }
+  if (PS.state === "failed") S.fallbackTableDirty = true;
+  queueLiveMoneyApply(false);
+}
+
+// ---------- capital input ----------
+function parseCapital(raw) {
+  const txt = String(raw == null ? "" : raw).trim().replace(",", ".");
+  if (!txt) return null;
+  const v = Number(txt);
+  if (!Number.isFinite(v) || v < 1) return null;
+  return v;
+}
+function renderCapitalMsg() {
+  const input = $("capital-input");
+  if (S.capitalError) input.setAttribute("aria-invalid", "true");
+  else input.removeAttribute("aria-invalid");
+  setText($("capital-msg"), S.capitalError);
+}
+function renderCapitalConfirm() {
+  const btn = $("capital-confirm");
+  if (S.capitalConfirmValue != null) {
+    setText(btn, "Confirmar " + fmtUsd(S.capitalConfirmValue));
+    setHidden(btn, false);
+  } else {
+    setText(btn, "");
+    setHidden(btn, true);
+  }
+}
+function capitalMatches(val) {
+  const m = S.money;
+  const target = m ? (isNum(m.pending_capital) ? m.pending_capital : m.capital) : null;
+  if (isNum(target) && Math.abs(target - val) < 1e-9) return true;
+  if (S.capitalLastSent != null && Math.abs(S.capitalLastSent - val) < 1e-9) return true;
+  return false;
+}
+function currentCapitalRef() {
+  const m = S.money;
+  let ref = m ? (isNum(m.pending_capital) ? m.pending_capital : m.capital) : null;
+  if (!isNum(ref)) ref = S.capitalConfirmed != null ? S.capitalConfirmed : 200;
+  return ref;
+}
+function isBigCapitalJump(val) {
+  const ref = currentCapitalRef();
+  if (!isNum(ref) || ref <= 0) return false;
+  return val > ref * 20 || val * 20 < ref;
+}
+function commitCapital(val) {
+  if (S.capitalInFlight) {
+    S.capitalQueued = S.capitalLastSent != null && Math.abs(S.capitalLastSent - val) < 1e-9 ? null : val;
+    S.capitalDirty = true;
+    return;
+  }
+  if (capitalMatches(val)) {
+    S.capitalDirty = false;
+    S.capitalQueued = null;
+    clearTimeout(S.capitalTimer);
+    return;
+  }
+  clearTimeout(S.capitalTimer);
+  S.capitalTimer = setTimeout(() => postCapital(val), 300);
+}
+function confirmCapital() {
+  const input = $("capital-input");
+  const val = parseCapital(input.value);
+  if (val == null) {
+    S.capitalError = "capital inválido, use número maior ou igual a 1";
+    S.capitalQueued = null;
+    S.capitalConfirmValue = null;
+    renderCapitalConfirm();
+    renderCapitalMsg();
+    return;
+  }
+  if (isBigCapitalJump(val)) {
+    if (S.capitalConfirmValue !== val) {
+      S.capitalConfirmValue = val;
+      S.capitalError = "";
+      renderCapitalConfirm();
+      renderCapitalMsg();
+    }
+    return;
+  }
+  S.capitalConfirmValue = null;
+  renderCapitalConfirm();
+  S.capitalError = "";
+  renderCapitalMsg();
+  commitCapital(val);
+}
+async function postCapital(val) {
+  if (S.capitalInFlight) { S.capitalQueued = val; return; }
+  clearTimeout(S.capitalTimer);
+  S.capitalInFlight = true;
+  S.capitalLastSent = val;
+  let saved = null;
+  let ok = false;
+  try {
+    const res = await fetch("/api/live/capital", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ capital: val }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "HTTP " + res.status);
+    saved = isNum(body.capital) ? body.capital : val;
+    ok = true;
+    S.capitalConfirmed = saved;
+    S.capitalLastSent = saved;
+    S.capitalError = "";
+  } catch (err) {
+    S.capitalLastSent = S.capitalConfirmed;
+    S.capitalError = String(err && err.message ? err.message : err);
+  } finally {
+    S.capitalInFlight = false;
+    renderCapitalMsg();
+    const input = $("capital-input");
+    const queued = S.capitalQueued;
+    S.capitalQueued = null;
+    const typed = parseCapital(input.value);
+    const editing = document.activeElement === input;
+    let next = null;
+    if (ok) {
+      if (queued != null && Math.abs(queued - saved) > 1e-9) {
+        next = queued;
+      } else if (!editing && (typed == null || Math.abs(typed - saved) < 1e-9)) {
+        if (input.value !== String(saved)) input.value = String(saved);
+      }
+    } else if (queued != null && (S.capitalConfirmed == null || Math.abs(queued - S.capitalConfirmed) > 1e-9)) {
+      next = queued;
+    }
+    if (next != null) {
+      S.capitalDirty = true;
+      postCapital(next);
+    }
+  }
+}
+
+// ---------- Perspective ----------
+function latencyFilter(lat) { return [["latencia_ms", "==", Number(lat)]]; }
+function d3Preset(kind, lat, hasMarked, showHedge) {
+  const filter = latencyFilter(lat);
+  const sums = (cols) => Object.fromEntries(cols.map((c) => [c, "sum"]));
+  if (kind === "by_asset" || kind === "by_faixa") {
+    const group = kind === "by_asset" ? "ativo" : "faixa";
+    const cols = hasMarked
+      ? (showHedge ? ["pnl_marcado_usd", "liquidacao_usd", "pnl_hedge_usd"] : ["pnl_marcado_usd", "liquidacao_usd"])
+      : (showHedge ? ["pnl_usd", "pnl_hedge_usd"] : ["pnl_usd"]);
+    return { plugin: "Y Bar", group_by: [group], columns: cols, aggregates: sums(cols), filter };
+  }
+  if (kind === "markouts") {
+    const cols = ["ganho_bruto_usd", "selecao_adversa_usd", "markout_30s_usd"];
+    return { plugin: "Y Bar", group_by: ["ativo"], columns: cols, aggregates: sums(cols), filter };
+  }
+  const cols = hasMarked
+    ? (showHedge ? ["pnl_marcado_acum_usd", "pnl_marcado_acum_hedge_usd"] : ["pnl_marcado_acum_usd"])
+    : (showHedge ? ["pnl_acum_usd", "pnl_acum_hedge_usd"] : ["pnl_acum_usd"]);
+  return {
+    plugin: "Y Line", group_by: ["ts"], columns: cols,
+    aggregates: sums(cols), filter,
+  };
+}
+async function restoreDatagridPreset(viewer) {
+  await viewer.restore(DATAGRID_PRESET);
+  await viewer.restore({ plugin_config: DATAGRID_PLUGIN_CONFIG });
+  styleDatagrid(viewer);
+}
+function styleDatagrid(viewer) {
+  const apply = () => {
+    const dg = viewer.querySelector("perspective-viewer-datagrid");
+    if (!dg || !dg.shadowRoot) return false;
+    if (!dg.shadowRoot.querySelector("#pm-header-style")) {
+      const st = document.createElement("style");
+      st.id = "pm-header-style";
+      st.textContent = "regular-table table thead th span { font-size: 10px !important; } regular-table table thead th { padding-left: 4px !important; padding-right: 4px !important; }";
+      dg.shadowRoot.append(st);
+    }
+    return true;
+  };
+  if (!apply()) setTimeout(apply, 250);
+}
+function showPerspStatus(state) {
+  setHidden($("persp-loading"), state !== "loading");
+  setHidden($("viewer-markets-host"), state === "failed");
+  setHidden($("viewer-pnl-host"), state === "failed");
+  setHidden($("viewer-markets-fallback"), state !== "failed");
+  setHidden($("viewer-pnl-fallback"), state !== "failed");
+  updatePnlEmptyLegend();
+}
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("tempo esgotado")), ms);
+    promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+function cleanMarketRow(r) {
+  const out = {};
+  for (const k of Object.keys(MARKETS_SCHEMA)) {
+    let v = r[k];
+    if (k === "vencimento_ms") {
+      if (isNum(v) || typeof v === "string") v = new Date(v);
+      else v = null;
+      if (v instanceof Date && !Number.isFinite(v.getTime())) v = null;
+    } else if (k === "acionavel") {
+      v = Boolean(v);
+    } else if (typeof v === "number" && !Number.isFinite(v)) {
+      v = null;
+    }
+    out[k] = v === undefined ? null : v;
+  }
+  return out;
+}
+function columnsToRows(cols) {
+  if (!cols || typeof cols !== "object") return [];
+  const keys = Object.keys(cols).filter((k) => Array.isArray(cols[k]));
+  if (!keys.length) return [];
+  const n = Math.min(...keys.map((k) => cols[k].length));
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const row = {};
+    for (const k of keys) {
+      let v = cols[k][i];
+      if (k === "ts" && isNum(v)) v = new Date(v);
+      row[k] = v === undefined ? null : v;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+function queueLiveMoneyApply(force) {
+  PS.lmPending = true;
+  if (PS.state !== "ready" && !force) return;
+  if (PS.state !== "ready") return;
+  if (!force && (S.paused || document.hidden)) return;
+  flushLiveMoney();
+}
+async function flushLiveMoney() {
+  if (PS.state !== "ready" || PS.lmBusy) return;
+  if (S.paused || document.hidden) return;
+  if (!PS.lmPending) return;
+  PS.lmPending = false;
+  PS.lmBusy = true;
+  try {
+    const lm = S.liveMoney;
+    const rows = lm && Array.isArray(lm.rows) ? lm.rows.filter((r) => r && r.market_id != null) : [];
+    const newIds = new Set(rows.map((r) => String(r.market_id)));
+    const removed = Array.from(PS.ids).filter((id) => !newIds.has(id));
+    if (removed.length) await PS.table1.remove(removed);
+    if (rows.length) await PS.table1.update(rows.map(cleanMarketRow));
+    PS.ids = newIds;
+  } catch (err) {
+    console.warn("falha ao atualizar a tabela de mercados", err);
+  } finally {
+    PS.lmBusy = false;
+    if (PS.lmPending && !S.paused && !document.hidden) flushLiveMoney();
+  }
+}
+function queuePnlApply(money, force) {
+  if (!money) return;
+  const hasRows = money.pnl_rows != null && typeof money.pnl_rows === "object";
+  const empty = money.status === "empty";
+  if (!hasRows && !empty) return; // contrato: pnl_rows null mantém os dados atuais
+  if (!force && !empty && isNum(money.computed_ms) && PS.lastPnlMs != null && money.computed_ms === PS.lastPnlMs) return;
+  PS.pnlPending = money;
+  if (PS.state !== "ready") return;
+  if (!force && (S.paused || document.hidden)) return;
+  flushPnl();
+}
+async function flushPnl() {
+  if (PS.state !== "ready" || PS.pnlBusy) return;
+  if (S.paused || document.hidden) return;
+  const money = PS.pnlPending;
+  if (!money) return;
+  PS.pnlPending = null;
+  PS.pnlBusy = true;
+  try {
+    const rows = money.status === "empty" ? [] : columnsToRows(money.pnl_rows && money.pnl_rows.columns);
+    if (rows.length) await PS.table2.replace(rows);
+    else await PS.table2.clear();
+    PS.lastPnlMs = isNum(money.computed_ms) ? money.computed_ms : null;
+  } catch (err) {
+    console.warn("falha ao atualizar a curva de PnL", err);
+  } finally {
+    PS.pnlBusy = false;
+    if (PS.pnlPending && !S.paused && !document.hidden) flushPnl();
+  }
+}
+function flushPerspectivePending() {
+  if (PS.state !== "ready") return;
+  if (PS.lmPending) flushLiveMoney();
+  if (PS.pnlPending) flushPnl();
+}
+function findLiveMoneyRow(cid) {
+  const rows = S.liveMoney && Array.isArray(S.liveMoney.rows) ? S.liveMoney.rows : [];
+  return rows.find((r) => r && String(r.market_id) === String(cid)) || null;
+}
+function resolveMarketIdFromRow(row) {
+  if (!row) return null;
+  if (row.market_id != null) return String(row.market_id);
+  if (row.__ID__ != null) return String(row.__ID__);
+  const rows = S.liveMoney && Array.isArray(S.liveMoney.rows) ? S.liveMoney.rows : [];
+  let match = row.mercado != null ? rows.find((r) => r && r.mercado === row.mercado) : null;
+  if (!match) {
+    const venc = row.vencimento_ms instanceof Date ? row.vencimento_ms.getTime() : Number(row.vencimento_ms);
+    match = rows.find((r) => r && r.mercado === row.mercado && r.ativo === row.ativo
+      && isNum(venc) && Number(r.vencimento_ms) === venc);
+  }
+  if (!match) match = rows.find((r) => r && r.mercado === row.mercado && r.ativo === row.ativo);
+  return match && match.market_id != null ? String(match.market_id) : null;
+}
+function onPerspectiveClick(ev) {
+  const row = ev && ev.detail && ev.detail.row;
+  if (!row) return;
+  const cid = resolveMarketIdFromRow(row);
+  if (cid) {
+    pickMarket(cid, true);
+    setTelemetryOpen(true);
+    setTimeout(scrollToDetail, 60);
+  }
+}
+function renderFallbackTable() {
+  if (PS.state !== "failed") return;
+  if (!S.fallbackTableDirty) return;
+  S.fallbackTableDirty = false;
+  const wrap = $("fallback-table-wrap");
+  const rows = S.liveMoney && Array.isArray(S.liveMoney.rows) ? S.liveMoney.rows.slice() : [];
+  rows.sort((a, b) => {
+    const x = a && isNum(a.ganho_esperado_usd) ? a.ganho_esperado_usd : -Infinity;
+    const y = b && isNum(b.ganho_esperado_usd) ? b.ganho_esperado_usd : -Infinity;
+    return y - x;
+  });
+  const top = rows.slice(0, 5);
+  if (!top.length) {
+    wrap.replaceChildren(el("div", { className: "empty-inline" }, "sem linhas de oportunidades no momento."));
+    return;
+  }
+  const head = el("tr", null,
+    el("th", { scope: "col" }, "Mercado"), el("th", { scope: "col" }, "Ativo"), el("th", { scope: "col" }, "Ação"),
+    el("th", { scope: "col", className: "n" }, "Paga"), el("th", { scope: "col", className: "n" }, "Justo"),
+    el("th", { scope: "col", className: "n" }, "Edge líq."), el("th", { scope: "col", className: "n" }, "Ganho esp."),
+    el("th", { scope: "col" }, "Acionável"));
+  const body = top.map((r) => el("tr", null,
+    el("td", null, String(r.mercado || DASH)),
+    el("td", null, ASSET_LABEL[r.ativo] || String(r.ativo || DASH).toUpperCase()),
+    el("td", null, r.acao ? String(r.acao) : DASH),
+    el("td", { className: "n" }, fmt(isNum(r.preco_pm) ? r.preco_pm : null, 3)),
+    el("td", { className: "n" }, fmt(isNum(r.preco_justo) ? r.preco_justo : null, 3)),
+    el("td", { className: "n" }, fmtEdgeProb(isNum(r.edge_liquido) ? r.edge_liquido : null)),
+    el("td", { className: "n" }, fmtUsd(isNum(r.ganho_esperado_usd) ? r.ganho_esperado_usd : null)),
+    el("td", null, r.acionavel ? "sim" : "não")));
+  const table = el("table", { className: "fb-table" },
+    el("thead", null, head), el("tbody", null, ...body));
+  wrap.replaceChildren(table);
+}
+async function initPerspective() {
+  if (PS.state === "loading" || PS.state === "ready") return;
+  PS.state = "loading";
+  const token = ++PS.token;
+  PS.retry += 1;
+  const attempt = PS.retry;
+  showPerspStatus("loading");
+  const q = attempt > 1 ? "?retry=" + attempt : "";
+  let worker = null;
+  try {
+    const perspective = await withTimeout((async () => {
+      const clientMod = await import(PERSP_URLS.client + q);
+      await Promise.all([
+        import(PERSP_URLS.viewer + q),
+        import(PERSP_URLS.datagrid + q),
+        import(PERSP_URLS.d3fc + q),
+      ]);
+      if (PS.state !== "loading" || token !== PS.token) throw new Error("cancelado");
+      return clientMod.default;
+    })(), 12000);
+    if (PS.state !== "loading" || token !== PS.token) return;
+    worker = await withTimeout(perspective.worker(), 12000);
+    if (PS.state !== "loading" || token !== PS.token) { try { worker.terminate(); } catch (e) {} return; }
+    const table1 = await worker.table(MARKETS_SCHEMA, { index: "market_id" });
+    const table2 = await worker.table(PNL_SCHEMA);
+    if (PS.state !== "loading" || token !== PS.token) { try { worker.terminate(); } catch (e) {} return; }
+    if (attempt > 1) {
+      for (const id of ["viewer-markets", "viewer-pnl"]) {
+        const old = $(id);
+        const fresh = document.createElement("perspective-viewer");
+        fresh.id = id;
+        old.replaceWith(fresh);
+      }
+      PS.clickBound = false;
+    }
+    const v1 = $("viewer-markets");
+    const v2 = $("viewer-pnl");
+    v1.setAttribute("theme", "Pro Dark");
+    v2.setAttribute("theme", "Pro Dark");
+    if (!PS.clickBound) {
+      v1.addEventListener("perspective-click", onPerspectiveClick);
+      PS.clickBound = true;
+    }
+    await withTimeout(v1.load(table1), 12000);
+    await withTimeout(v2.load(table2), 12000);
+    await withTimeout(restoreDatagridPreset(v1), 12000);
+    await withTimeout(v2.restore(d3Preset(PS.preset, S.latency, S.pnlHasMarked, S.showHedge)), 12000);
+    if (PS.state !== "loading" || token !== PS.token) { try { worker.terminate(); } catch (e) {} return; }
+    PS.worker = worker;
+    PS.table1 = table1;
+    PS.table2 = table2;
+    PS.viewer1 = v1;
+    PS.viewer2 = v2;
+    PS.ids = new Set();
+    PS.lastPnlMs = null;
+    PS.state = "ready";
+    showPerspStatus("ready");
+    queueLiveMoneyApply(true);
+    if (S.money) queuePnlApply(S.money, true);
+    else { PS.pnlPending = { clearOnly: true, status: "empty" }; flushPnl(); }
+  } catch (err) {
+    if (worker) { try { worker.terminate(); } catch (e) {} }
+    if (token !== PS.token) return;
+    PS.state = "failed";
+    showPerspStatus("failed");
+    S.fallbackTableDirty = true;
+    requestRender();
+  }
+}
+
+// ---------- telemetry: feed cards ----------
+const feedEls = new Map();
+function buildFeeds() {
+  const root = $("feeds");
+  for (const f of FEEDS) {
+    const age = el("span", { className: "feed-age num" }, DASH);
+    const rate = el("span", { className: "big" }, DASH);
+    const total = el("span", { className: "num" }, DASH);
+    const poly = svgEl("polyline", {});
+    const svg = svgEl("svg", { viewBox: "0 0 120 26", preserveAspectRatio: "none", "aria-hidden": "true", class: "spark" });
+    svg.append(poly);
+    const card = el("div", { className: "feed panel sev-none" },
+      el("div", { className: "feed-top" }, el("span", { className: "feed-name", title: f.label }, f.label), age),
+      el("div", { className: "feed-rate" }, rate, el("span", { className: "unit" }, "linhas/s")),
+      el("div", { className: "feed-total" }, el("span", { className: "dim" }, f.totalKey ? "total no banco: " : "nesta página: "), total),
+      svg);
+    feedEls.set(f.key, { card, age, rate, total, poly, lastSpark: null });
+    root.append(card);
+  }
+}
+function feedSeverity(f, ageMs) {
+  if (ageMs == null) return "none";
+  if (f.good == null) return "neutral";
+  if (ageMs <= f.good) return "good";
+  if (ageMs <= f.warn) return "warn";
+  return "crit";
+}
+function updateFeedAge(f, h, nowS) {
+  const newest = S.newest[f.key];
+  const ageMs = newest == null ? null : Math.max(0, nowS - newest);
+  setText(h.age, fmtAge(ageMs));
+  setClass(h.card, "feed panel sev-" + feedSeverity(f, ageMs));
+}
+function drawFeedSpark(key, h) {
+  const vals = S.spark[key] || [];
+  let str = "";
+  if (vals.length === 1) {
+    str = "1,3.0 119,3.0";
+  } else if (vals.length > 1) {
+    const max = Math.max(1, ...vals);
+    const n = vals.length;
+    const parts = [];
+    for (let i = 0; i < n; i++) {
+      const x = 1 + i / (n - 1) * 118;
+      const y = 25 - (vals[i] / max) * 22;
+      parts.push(x.toFixed(1) + "," + y.toFixed(1));
+    }
+    str = parts.join(" ");
+  }
+  if (h.lastSpark === str) return;
+  h.lastSpark = str;
+  h.poly.setAttribute("points", str);
+}
+function renderFeeds(nowS) {
+  for (const f of FEEDS) {
+    const h = feedEls.get(f.key);
+    if (!h) continue;
+    updateFeedAge(f, h, nowS);
+    const r = rateFor(f.key);
+    setText(h.rate, r == null ? DASH : fmt(r, 1));
+    let totalVal;
+    if (f.totalKey) totalVal = S.totals[f.totalKey] != null ? S.totals[f.totalKey] : null;
+    else totalVal = S.localTotals[f.key] != null ? S.localTotals[f.key] : 0;
+    setText(h.total, fmt(totalVal, 0));
+    drawFeedSpark(f.key, h);
+  }
+  setText($("binance-bank-total"), S.totals.binance_ticks != null ? fmt(S.totals.binance_ticks, 0) : DASH);
+}
+function renderFeedAges(nowS) {
+  for (const f of FEEDS) {
+    const h = feedEls.get(f.key);
+    if (h) updateFeedAge(f, h, nowS);
+  }
+}
+
+// ---------- telemetry: spot ----------
+const spotEls = new Map();
+function assetFromSymbol(sym) {
+  for (const m of S.markets) if (m.symbol === sym && m.asset) return m.asset;
+  const s = String(sym || "").toLowerCase();
+  if (s.startsWith("btc")) return "btc";
+  if (s.startsWith("eth")) return "eth";
+  if (s.startsWith("sol")) return "sol";
+  return s || "btc";
+}
+function spotSymbols() {
+  const seen = new Set();
+  const out = [];
+  for (const asset of ASSET_ORDER) {
+    let sym = null;
+    for (const m of S.markets) if (m.asset === asset && m.symbol) { sym = m.symbol; break; }
+    if (!sym) { for (const k of S.spot.keys()) if (String(k).toUpperCase().startsWith(asset.toUpperCase())) { sym = k; break; } }
+    if (sym && !seen.has(sym)) { seen.add(sym); out.push({ asset, symbol: sym }); }
+  }
+  for (const k of S.spot.keys()) if (!seen.has(k)) { seen.add(k); out.push({ asset: assetFromSymbol(k), symbol: k }); }
+  for (const m of S.markets) if (m.symbol && !seen.has(m.symbol)) { seen.add(m.symbol); out.push({ asset: m.asset || assetFromSymbol(m.symbol), symbol: m.symbol }); }
+  return out;
+}
+function ensureSpotCard(asset, symbol) {
+  let h = spotEls.get(symbol);
+  if (h) { h.asset = asset; setText(h.assetLabel, ASSET_LABEL[asset] || String(asset).toUpperCase()); return h; }
+  const assetLabel = el("span", { className: "spot-asset" }, ASSET_LABEL[asset] || String(asset).toUpperCase());
+  const symLabel = el("span", { className: "spot-sym" }, symbol);
+  const mid = el("div", { className: "spot-mid num" }, DASH);
+  const bidV = el("b", null, DASH);
+  const askV = el("b", null, DASH);
+  const quote = el("div", { className: "spot-quote" },
+    el("span", { className: "bid" }, el("span", { className: "lbl" }, "bid "), bidV),
+    el("span", { className: "ask" }, el("span", { className: "lbl" }, "ask "), askV));
+  const lastV = el("span", { className: "v" }, DASH), lastS = el("span", { className: "sub" });
+  const ivV = el("span", { className: "v" }, DASH), ivS = el("span", { className: "sub" });
+  const klV = el("span", { className: "v" }, DASH), klS = el("span", { className: "sub" });
+  const kv = el("dl", { className: "spot-kv" },
+    el("dt", null, "Último trade"), el("dd", null, lastV, lastS),
+    el("dt", null, "IV ATM Deribit"), el("dd", null, ivV, ivS),
+    el("dt", null, "Close do candle"), el("dd", null, klV, klS));
+  const poly = svgEl("polyline", {});
+  const spark = svgEl("svg", { viewBox: "0 0 120 34", preserveAspectRatio: "none", "aria-hidden": "true", class: "spot-spark" });
+  spark.append(poly);
+  const card = el("div", { className: "spot panel" },
+    el("div", { className: "spot-head" }, assetLabel, symLabel),
+    mid, quote, kv, spark);
+  h = {
+    asset, symbol, card, assetLabel, mid, bid: bidV, ask: askV,
+    last: lastV, lastSub: lastS, iv: ivV, ivSub: ivS, kline: klV, klineSub: klS,
+    poly, prevMid: null, tickTimer: null, lastSpark: null,
+  };
+  spotEls.set(symbol, h);
+  $("spots").append(card);
+  if (!S.spotSeries.has(symbol)) loadSpotHistory(symbol);
+  return h;
+}
+function normalizeSpotHistory(rows) {
+  const out = [];
+  if (!Array.isArray(rows)) return out;
+  for (const r of rows) {
+    if (!Array.isArray(r) || r.length < 2 || !isNum(r[0]) || !isNum(r[1])) continue;
+    out.push([r[0], r[1]]);
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  return dedupeByTs(out);
+}
+function trimSpotSeries(symbol) {
+  const entry = S.spotSeries.get(symbol);
+  if (!entry || !entry.loaded) return;
+  trimToWindow(entry.points, serverNow() - 5 * 60000);
+}
+async function loadSpotHistory(symbol) {
+  const token = (S.spotTokens.get(symbol) || 0) + 1;
+  S.spotTokens.set(symbol, token);
+  const prev = S.spotSeries.get(symbol);
+  const entry = { points: [], buffer: prev && !prev.loaded ? prev.buffer : [], loaded: false, loading: true, error: null };
+  S.spotSeries.set(symbol, entry);
+  try {
+    const data = await getJson("/api/live/spot", { symbol, minutes: 5 });
+    if (S.spotTokens.get(symbol) !== token) return;
+    const pts = normalizeSpotHistory(data && data.points);
+    const last = pts.length ? pts[pts.length - 1][0] : -Infinity;
+    const buf = dedupeByTs(entry.buffer.slice().sort((a, b) => a[0] - b[0])).filter((p) => p[0] > last);
+    entry.points = mergeSeries(pts, buf);
+    entry.buffer = [];
+    entry.loaded = true; entry.loading = false;
+    trimSpotSeries(symbol);
+    S.spotDirty = true;
+    requestRender();
+  } catch (err) {
+    if (S.spotTokens.get(symbol) !== token) return;
+    entry.buffer.sort((a, b) => a[0] - b[0]);
+    entry.points = dedupeByTs(entry.buffer);
+    entry.buffer = [];
+    entry.loaded = true; entry.loading = false;
+    entry.error = String(err && err.message ? err.message : err);
+    S.spotDirty = true;
+    requestRender();
+  }
+}
+function loadAllSpotHistories() {
+  for (const w of spotSymbols()) loadSpotHistory(w.symbol);
+}
+function drawSpotSpark(h, symbol) {
+  const entry = S.spotSeries.get(symbol);
+  const pts = entry && entry.points ? entry.points : [];
+  const nowS = serverNow();
+  const start = nowS - 5 * 60000;
+  const vis = pts.filter((p) => p[0] >= start && p[0] <= nowS + 1000);
+  let str = "";
+  if (vis.length >= 2) {
+    let min = Infinity, max = -Infinity;
+    for (const p of vis) { if (p[1] < min) min = p[1]; if (p[1] > max) max = p[1]; }
+    const spanV = max - min || Math.abs(max) * 0.0005 || 1;
+    const parts = [];
+    for (const p of vis) {
+      const x = 1 + Math.max(0, Math.min(1, (p[0] - start) / 300000)) * 118;
+      const y = 32 - ((p[1] - min) / spanV) * 28;
+      parts.push(x.toFixed(1) + "," + y.toFixed(1));
+    }
+    str = parts.join(" ");
+  }
+  if (h.lastSpark === str) return;
+  h.lastSpark = str;
+  h.poly.setAttribute("points", str);
+}
+function renderSpots(flash) {
+  const wanted = spotSymbols();
+  const wantedSet = new Set(wanted.map((w) => w.symbol));
+  for (const [sym, h] of Array.from(spotEls.entries())) {
+    if (!wantedSet.has(sym)) { h.card.remove(); spotEls.delete(sym); }
+  }
+  setHidden($("spots-empty"), wanted.length > 0);
+  for (const w of wanted) {
+    const h = ensureSpotCard(w.asset, w.symbol);
+    const asset = w.asset;
+    const sp = S.spot.get(w.symbol) || null;
+    const mid = sp && isNum(sp.mid) ? sp.mid : null;
+    setText(h.mid, fmtPrice(mid, asset));
+    if (mid != null) {
+      if (h.prevMid != null && mid !== h.prevMid && flash && !reducedMotion()) {
+        const dir = mid > h.prevMid ? "tick-up" : "tick-down";
+        h.mid.classList.remove("tick-up", "tick-down");
+        void h.mid.offsetWidth;
+        h.mid.classList.add(dir);
+        clearTimeout(h.tickTimer);
+        h.tickTimer = setTimeout(() => h.mid.classList.remove(dir), 650);
+      }
+      h.prevMid = mid;
+    }
+    setText(h.bid, fmtPrice(sp && sp.bid, asset));
+    setText(h.ask, fmtPrice(sp && sp.ask, asset));
+    setText(h.last, fmtPrice(sp && sp.last_trade, asset));
+    setText(h.lastSub, sp && isNum(sp.last_trade_ms) ? utcClock(sp.last_trade_ms) + " UTC" : "");
+    const der = S.deribit.get(asset) || null;
+    setText(h.iv, der && isNum(der.atm_iv) ? fmt(der.atm_iv, 1) + "%" : DASH);
+    setText(h.ivSub, der && isNum(der.expiry_ts_ms) ? "venc. " + utcClock(der.expiry_ts_ms) + " UTC" : "");
+    setText(h.kline, fmtPrice(sp && sp.kline_close, asset));
+    setText(h.klineSub, sp && isNum(sp.kline_open_ms) ? "abertura " + utcClock(sp.kline_open_ms) + " UTC" : "");
+    drawSpotSpark(h, w.symbol);
+  }
+}
+
+// ---------- telemetry: detail ----------
+function fairOf(m) { return m ? S.fair.get(m.condition_id) || null : null; }
+function edgeOf(m) {
+  const f = fairOf(m);
+  return f && isNum(f.p_fair) && isNum(f.pm_mid) ? f.p_fair - f.pm_mid : null;
+}
+function isExpired(m, nowS) {
+  return (isNum(m.expiry_ts_ms) && m.expiry_ts_ms <= nowS) || m.resolved_outcome != null;
+}
+function ensureSelection(nowS) {
+  if (S.selected && (S.marketMap.has(S.selected) || S.userPicked)) return false;
+  if (S.userPicked) S.userPicked = false;
+  S.selected = null;
+  let best = null, bestEdge = -1;
+  for (const m of S.markets) {
+    if (isExpired(m, nowS)) continue;
+    const e = edgeOf(m);
+    if (e != null && Math.abs(e) > bestEdge) { bestEdge = Math.abs(e); best = m; }
+  }
+  if (best) { S.selected = best.condition_id; return true; }
+  for (const m of S.markets) if (!isExpired(m, nowS)) { S.selected = m.condition_id; return true; }
+  if (S.markets.length) { S.selected = S.markets[0].condition_id; return true; }
+  return false;
+}
+function setMarketsInternal(list) {
+  S.markets = Array.isArray(list) ? list.slice() : [];
+  S.marketMap = new Map();
+  for (const m of S.markets) if (m && m.condition_id) S.marketMap.set(m.condition_id, m);
+  S.selectSig = "";
+}
+function normalizeFairHistory(rows) {
+  const out = [];
+  if (!Array.isArray(rows)) return out;
+  for (const r of rows) {
+    if (!Array.isArray(r) || r.length < 2 || !isNum(r[0])) continue;
+    out.push([r[0], r[1] ?? null, r[2] ?? null, r[3] ?? null, r[4] ?? null, r[5] ?? null]);
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  return dedupeByTs(out);
+}
+function emptyDetail() {
+  return { cid: S.selected, token: 0, points: [], buffer: [], loaded: false, loading: false, error: null };
+}
+function trimDetailPoints() {
+  const d = S.detail;
+  if (!d || !d.points || !d.points.length) return;
+  trimToWindow(d.points, serverNow() - S.windowMin * 60000);
+}
+async function loadFairHistory() {
+  const cid = S.selected;
+  const token = ++fairToken;
+  const mins = S.windowMin;
+  const detail = { cid, token, points: [], buffer: [], loaded: false, loading: true, error: null };
+  S.detail = detail;
+  S.chartDirty = true;
+  S.needResize = true;
+  S.selectSig = "";
+  if (!cid) { rerenderQuiet(); return; }
+  rerenderQuiet();
+  try {
+    const data = await getJson("/api/live/fair", { condition_id: cid, minutes: mins });
+    if (fairToken !== token || S.detail !== detail) return;
+    const pts = normalizeFairHistory(data && data.points);
+    const last = pts.length ? pts[pts.length - 1][0] : -Infinity;
+    const buf = dedupeByTs(detail.buffer.slice().sort((a, b) => a[0] - b[0])).filter((p) => p[0] > last);
+    detail.points = mergeSeries(pts, buf);
+    detail.buffer = [];
+    detail.loaded = true; detail.loading = false;
+    trimDetailPoints();
+    S.chartDirty = true;
+    requestRender();
+  } catch (err) {
+    if (fairToken !== token || S.detail !== detail) return;
+    detail.buffer.sort((a, b) => a[0] - b[0]);
+    detail.points = dedupeByTs(detail.buffer);
+    detail.buffer = [];
+    detail.loaded = true; detail.loading = false;
+    detail.error = String(err && err.message ? err.message : err);
+    S.chartDirty = true;
+    requestRender();
+  }
+}
+function appendDetailLive(cid, rows) {
+  if (cid !== S.selected) return;
+  const d = S.detail;
+  if (!d || !Array.isArray(rows) || !rows.length) return;
+  const m = S.marketMap.get(cid);
+  const sym = m ? m.symbol : null;
+  const f = S.fair.get(cid);
+  const sp = sym ? S.spot.get(sym) : null;
+  const spotVal = sp && isNum(sp.mid) ? sp.mid : f && isNum(f.spot) ? f.spot : null;
+  const sorted = rows.filter((r) => Array.isArray(r) && isNum(r[0])).sort((a, b) => a[0] - b[0]);
+  for (const r of sorted) {
+    const p = [r[0], r[1] ?? null, r[2] ?? null, r[3] ?? null, spotVal, null];
+    if (d.loaded) appendSeriesPoint(d.points, p);
+    else d.buffer.push(p);
+  }
+  if (d.loaded) trimDetailPoints();
+  S.chartDirty = true;
+}
+function buildWindowButtons() {
+  const root = $("window");
+  for (const [mins, label] of WINDOWS) {
+    const btn = el("button", { type: "button", "aria-pressed": String(S.windowMin === mins) }, label);
+    btn.addEventListener("click", () => {
+      if (S.windowMin === mins) return;
+      S.windowMin = mins;
+      renderWindowButtons();
+      loadFairHistory();
+    });
+    root.append(btn);
+  }
+}
+function renderWindowButtons() {
+  const btns = $("window").children;
+  for (let i = 0; i < WINDOWS.length; i++) {
+    if (btns[i]) btns[i].setAttribute("aria-pressed", String(WINDOWS[i][0] === S.windowMin));
+  }
+}
+function detailInfo(cid) {
+  const m = S.marketMap.get(cid) || null;
+  const lmRow = findLiveMoneyRow(cid);
+  const asset = m ? m.asset : lmRow ? lmRow.ativo : null;
+  const question = m ? (m.question || m.slug || cid) : lmRow ? (lmRow.pergunta || lmRow.mercado || cid) : cid;
+  const slug = m && m.slug ? m.slug : lmRow && lmRow.slug ? lmRow.slug : null;
+  return { m, lmRow, asset, question, slug };
+}
+function renderMarketSelect() {
+  const sel = $("market-select");
+  const sorted = S.markets.slice().sort((a, b) => {
+    const ea = isNum(a.expiry_ts_ms) ? a.expiry_ts_ms : Infinity;
+    const eb = isNum(b.expiry_ts_ms) ? b.expiry_ts_ms : Infinity;
+    if (ea !== eb) return ea - eb;
+    const aa = String(a.asset || ""), ab = String(b.asset || "");
+    if (aa !== ab) return aa < ab ? -1 : 1;
+    return (isNum(a.strike) ? a.strike : 0) - (isNum(b.strike) ? b.strike : 0);
+  });
+  const sig = sorted.map((m) => m.condition_id).join("|") + "#" + (S.selected || "");
+  if (sig === S.selectSig) return;
+  S.selectSig = sig;
+  const opts = [];
+  for (const m of sorted) {
+    const asset = ASSET_LABEL[m.asset] || String(m.asset || "").toUpperCase();
+    let label = asset + " " + fmtStrike(m.strike, m.asset) + " · " + utcDayClock(m.expiry_ts_ms);
+    if (m.resolved_outcome != null) {
+      const o = String(m.resolved_outcome).toLowerCase();
+      label += " · " + (o === "yes" ? "SIM" : o === "no" ? "NÃO" : String(m.resolved_outcome));
+    }
+    const opt = el("option", { value: m.condition_id }, label);
+    if (m.condition_id === S.selected) opt.selected = true;
+    opts.push(opt);
+  }
+  if (S.selected && !S.marketMap.has(S.selected)) {
+    const info = detailInfo(S.selected);
+    const label = info.lmRow ? (ASSET_LABEL[info.lmRow.ativo] || String(info.lmRow.ativo || "").toUpperCase()) + " " + String(info.lmRow.mercado || S.selected) : String(S.selected);
+    const opt = el("option", { value: S.selected }, label);
+    opt.selected = true;
+    opts.unshift(opt);
+  }
+  if (!opts.length) {
+    const opt = el("option", { value: "" }, "sem mercados");
+    opt.disabled = true; opt.selected = true;
+    opts.push(opt);
+  }
+  sel.replaceChildren(...opts);
+  sel.disabled = !opts.length || (opts.length === 1 && !opts[0].value);
+  if (S.selected) sel.value = S.selected;
+}
+function renderDetailHeader() {
+  const detail = $("detail");
+  const empty = $("detail-empty");
+  const cid = S.selected;
+  if (!cid) {
+    setHidden(detail, true);
+    setHidden(empty, false);
+    setText($("d-question"), DASH);
+    return;
+  }
+  setHidden(empty, true);
+  const wasHidden = detail.hidden;
+  setHidden(detail, false);
+  if (wasHidden) S.needResize = true;
+  const info = detailInfo(cid);
+  const m = info.m;
+  setText($("d-question"), info.question);
+  const parts = [];
+  const asset = info.asset;
+  if (asset) parts.push(el("span", { className: "chip" }, ASSET_LABEL[asset] || String(asset).toUpperCase()));
+  const strike = m && isNum(m.strike) ? m.strike : info.lmRow ? info.lmRow.strike : null;
+  if (isNum(strike)) parts.push(el("span", { className: "chip" }, "strike " + fmtStrike(strike, asset)));
+  const exp = m && isNum(m.expiry_ts_ms) ? m.expiry_ts_ms : info.lmRow ? info.lmRow.vencimento_ms : null;
+  if (isNum(exp)) parts.push(el("span", { className: "chip" }, "vence " + utcClock(exp) + " UTC"));
+  if (m && isNum(m.tick_size)) parts.push(el("span", { className: "chip" }, "tick " + fmt(m.tick_size, 3)));
+  if (m && isNum(m.reward_daily_usd) && m.reward_daily_usd > 0) parts.push(el("span", { className: "chip" }, "reward " + fmt(m.reward_daily_usd, 0) + " USD/dia"));
+  if (info.slug) parts.push(el("span", { className: "slug" }, info.slug));
+  else if (!m) parts.push(el("span", { className: "slug" }, cid));
+  $("d-meta").replaceChildren(...parts);
+  const link = $("d-link");
+  if (info.slug) {
+    link.href = "https://polymarket.com/market/" + encodeURIComponent(info.slug);
+    setHidden(link, false);
+  } else setHidden(link, true);
+}
+function renderLadder() {
+  const cid = S.selected;
+  const meta = $("ladder-meta"), root = $("ladder");
+  if (!cid) { setText(meta, DASH); root.replaceChildren(); return; }
+  const book = S.books.get(cid) || null;
+  if (!book) {
+    setText(meta, "sem book");
+    root.replaceChildren(el("div", { className: "empty-inline" }, "sem book disponível para este mercado"));
+    return;
+  }
+  const bids = (Array.isArray(book.bids) ? book.bids : [])
+    .filter((x) => Array.isArray(x) && x.length >= 2 && isNum(Number(x[0])))
+    .map(([p, s]) => ({ price: Number(p), size: Number(s) || 0 }))
+    .sort((a, b) => b.price - a.price).slice(0, 10);
+  const asks = (Array.isArray(book.asks) ? book.asks : [])
+    .filter((x) => Array.isArray(x) && x.length >= 2 && isNum(Number(x[0])))
+    .map(([p, s]) => ({ price: Number(p), size: Number(s) || 0 }))
+    .sort((a, b) => a.price - b.price).slice(0, 10);
+  setText(meta, "mid " + fmt(isNum(book.midpoint) ? book.midpoint : null, 3)
+    + " · spread " + (isNum(book.spread) ? fmt(book.spread * 100, 1) + "¢" : DASH)
+    + " · compras " + fmt(bids.length, 0) + " · vendas " + fmt(asks.length, 0));
+  const rows = asks.slice().reverse().map((l) => ({ side: "ask", price: l.price, size: l.size }))
+    .concat(bids.map((l) => ({ side: "bid", price: l.price, size: l.size })));
+  rows.sort((a, b) => b.price - a.price);
+  const fair = S.fair.get(cid) || null;
+  const pf = fair && isNum(fair.p_fair) ? fair.p_fair : null;
+  let markerIdx;
+  if (pf != null) {
+    markerIdx = rows.findIndex((r) => r.price < pf - 1e-12);
+    if (markerIdx < 0) markerIdx = rows.length;
+  } else {
+    markerIdx = asks.length;
+  }
+  let maxSize = 0;
+  for (const r of rows) if (r.size > maxSize) maxSize = r.size;
+  if (maxSize <= 0) maxSize = 1;
+  const markerRow = () => el("div", { className: "lrow marker" }, el("span", { className: "lmark" }, "p_fair " + fmt(pf, 3)));
+  const frag = document.createDocumentFragment();
+  if (!rows.length) frag.append(el("div", { className: "empty-inline" }, "book vazio"));
+  rows.forEach((r, i) => {
+    if (i === markerIdx) frag.append(markerRow());
+    const row = el("div", { className: "lrow " + r.side });
+    const bar = el("span", { className: "lbar" });
+    bar.style.width = Math.max(2, Math.min(100, r.size / maxSize * 100)).toFixed(1) + "%";
+    row.append(bar, el("span", { className: "lprice" }, fmt(r.price, 3)), el("span", { className: "lsize" }, fmtSize(r.size)));
+    frag.append(row);
+  });
+  if (markerIdx >= rows.length) frag.append(markerRow());
+  root.replaceChildren(frag);
+}
+function renderTape() {
+  const cid = S.selected;
+  const root = $("tape");
+  if (!cid) { root.replaceChildren(); return; }
+  const list = S.trades.filter((t) => t && t.condition_id === cid).slice(0, 40);
+  if (!list.length) {
+    root.replaceChildren(el("div", { className: "empty-inline" }, "sem trades recentes para este mercado"));
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const t of list) {
+    const isNo = String(t.outcome || "").toLowerCase() === "no";
+    const side = String(t.side || "").toUpperCase() === "SELL" ? "venda" : "compra";
+    frag.append(el("div", { className: "trow" },
+      el("span", { className: "t-time" }, utcClock(t.ts_ms)),
+      el("span", { className: "t-out " + (isNo ? "no" : "yes") }, isNo ? "NO" : "YES"),
+      el("span", { className: "t-side" }, side),
+      el("span", { className: "t-price" }, fmt(isNum(t.price) ? t.price : null, 3)),
+      el("span", { className: "t-size" }, fmtSize(isNum(t.size) ? t.size : null))));
+  }
+  root.replaceChildren(frag);
+}
+function ensureEcharts() {
+  if (S.echartsState === "ready" || S.echartsState === "loading") return;
+  if (window.echarts) { S.echartsState = "ready"; return; }
+  S.echartsState = "loading";
+  const s = document.createElement("script");
+  s.src = ECHARTS_URL;
+  s.integrity = ECHARTS_SRI;
+  s.crossOrigin = "anonymous";
+  s.onload = () => {
+    S.echartsState = window.echarts ? "ready" : "failed";
+    S.chartDirty = true;
+    S.needResize = true;
+    requestRender();
+  };
+  s.onerror = () => {
+    S.echartsState = "failed";
+    S.chartDirty = true;
+    requestRender();
+  };
+  document.head.append(s);
+}
+function chartHint() {
+  const d = S.detail;
+  if (S.echartsState === "failed") return "ECharts não carregou (sem acesso à CDN). O gráfico fica de fora, o resto segue funcionando.";
+  if (S.echartsState !== "ready" || !window.echarts) return "carregando gráfico…";
+  if (d.loading) return "carregando histórico…";
+  if (d.error) return "histórico indisponível: " + d.error;
+  if (!d.points.length) return "sem pontos nesta janela.";
+  return nf(0).format(d.points.length) + " pontos · janela de " + (WINDOW_LABEL[S.windowMin] || S.windowMin + " min") + " · horários em UTC";
+}
+function chartTooltip(params, asset) {
+  const items = Array.isArray(params) ? params : [params];
+  if (!items.length) return "";
+  let ts = null;
+  for (const it of items) {
+    if (Array.isArray(it.value) && isNum(it.value[0])) { ts = it.value[0]; break; }
+    if (isNum(it.axisValue)) { ts = it.axisValue; break; }
+  }
+  const ink2 = COLORS.ink2;
+  const lines = ['<div style="color:' + ink2 + ';margin-bottom:4px">' + (ts == null ? DASH : utcClock(ts) + " UTC") + "</div>"];
+  for (const it of items) {
+    const name = it.seriesName;
+    if (name !== "p_fair" && name !== "PM bid" && name !== "PM ask" && name !== "Spot") continue;
+    const v = Array.isArray(it.value) ? it.value[1] : it.value;
+    if (!isNum(v)) continue;
+    const text = name === "Spot" ? fmtPrice(v, asset) : fmt(v, 3);
+    lines.push('<div><span style="display:inline-block;width:12px;height:2px;margin:0 6px 4px 0;background:'
+      + it.color + '"></span><b>' + text + '</b> <span style="color:' + ink2 + '">' + name + "</span></div>");
+  }
+  return lines.join("");
+}
+function renderChart() {
+  const hint = $("chart-hint");
+  const cid = S.selected;
+  if (!cid) return;
+  const d = S.detail;
+  if (S.echartsState !== "ready" || !window.echarts) {
+    setText(hint, chartHint());
+    return;
+  }
+  if (!S.chart) {
+    S.chart = window.echarts.init($("chart"));
+    const ro = new ResizeObserver(() => { if (S.chart) S.chart.resize(); });
+    ro.observe($("chart"));
+  }
+  trimDetailPoints();
+  const nowS = serverNow();
+  const winMs = S.windowMin * 60000;
+  const xMin = nowS - winMs, xMax = nowS;
+  const info = detailInfo(cid);
+  const asset = info.asset || "btc";
+  const pts = d.points || [];
+  let shown = pts;
+  if (pts.length > 3000) {
+    const step = Math.ceil(pts.length / 3000);
+    shown = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+  }
+  const fairData = [], bidData = [], askData = [], spotData = [], bandSegs = [];
+  let seg = null;
+  for (const p of shown) {
+    const ts = p[0], pf = p[1], pb = p[2], pa = p[3], sp = p[4];
+    fairData.push([ts, isNum(pf) ? pf : null]);
+    bidData.push([ts, isNum(pb) ? pb : null]);
+    askData.push([ts, isNum(pa) ? pa : null]);
+    spotData.push([ts, isNum(sp) ? sp : null]);
+    if (isNum(pb) && isNum(pa)) {
+      if (!seg) { seg = []; bandSegs.push(seg); }
+      seg.push([ts, pb, pa]);
+    } else seg = null;
+  }
+  const spreadC = COLORS.spread;
+  const chartRef = S.chart;
+  const option = {
+    animation: false,
+    textStyle: { fontFamily: COLORS.mono, color: COLORS.ink2 },
+    legend: {
+      top: 0, left: 0, itemWidth: 16, itemHeight: 8, itemGap: 16,
+      data: ["p_fair", "PM bid", "PM ask", "Spot"],
+      textStyle: { color: COLORS.ink2, fontSize: 11 }, inactiveColor: COLORS.ink3,
+    },
+    tooltip: {
+      trigger: "axis", backgroundColor: COLORS.raised, borderColor: COLORS.axis, padding: 10,
+      textStyle: { color: COLORS.ink, fontSize: 12 },
+      axisPointer: { type: "line", lineStyle: { color: COLORS.ink2, width: 1 } },
+      formatter: (params) => chartTooltip(params, asset),
+    },
+    grid: { left: 54, right: 66, top: 36, bottom: 30 },
+    xAxis: {
+      type: "time", min: xMin, max: xMax,
+      axisLine: { lineStyle: { color: COLORS.axis } }, axisTick: { show: false },
+      axisLabel: { color: COLORS.ink2, fontSize: 11, hideOverlap: true, formatter: (val) => utcAxis(val, S.windowMin) },
+      splitLine: { show: false },
+    },
+    yAxis: [
+      {
+        type: "value", scale: true, splitNumber: 4,
+        axisLabel: { color: COLORS.ink2, fontSize: 11, formatter: (v) => fmt(v, 2) },
+        splitLine: { lineStyle: { color: COLORS.grid } },
+      },
+      {
+        type: "value", scale: true, splitNumber: 3, position: "right",
+        axisLabel: { color: COLORS.ink3, fontSize: 11, formatter: (v) => fmtPrice(v, asset) },
+        splitLine: { show: false },
+      },
+    ],
+    series: [
+      {
+        id: "band", name: "faixa", type: "custom", silent: true, z: 1, animation: false,
+        data: [[0, 0]],
+        renderItem: () => {
+          const children = [];
+          for (const s of bandSegs) {
+            if (s.length < 2) continue;
+            const poly = [];
+            for (const row of s) { const c = chartRef.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [row[0], row[1]]); if (c) poly.push([c[0], c[1]]); }
+            for (let i = s.length - 1; i >= 0; i--) { const row = s[i]; const c = chartRef.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [row[0], row[2]]); if (c) poly.push([c[0], c[1]]); }
+            children.push({ type: "polygon", shape: { points: poly }, style: { fill: spreadC, opacity: 0.14 } });
+          }
+          return { type: "group", children };
+        },
+      },
+      {
+        id: "spot", name: "Spot", type: "line", yAxisIndex: 1, showSymbol: false, connectNulls: false,
+        animation: false, lineStyle: { width: 1, color: COLORS.mid, opacity: 0.85 },
+        itemStyle: { color: COLORS.mid }, emphasis: { disabled: true }, data: spotData, z: 2,
+      },
+      {
+        id: "ask", name: "PM ask", type: "line", showSymbol: false, connectNulls: false,
+        animation: false, lineStyle: { width: 1, color: COLORS.ask }, itemStyle: { color: COLORS.ask },
+        emphasis: { disabled: true }, data: askData, z: 3,
+      },
+      {
+        id: "bid", name: "PM bid", type: "line", showSymbol: false, connectNulls: false,
+        animation: false, lineStyle: { width: 1, color: COLORS.bid }, itemStyle: { color: COLORS.bid },
+        emphasis: { disabled: true }, data: bidData, z: 3,
+      },
+      {
+        id: "fair", name: "p_fair", type: "line", showSymbol: false, connectNulls: false,
+        animation: false, lineStyle: { width: 2, color: COLORS.accent }, itemStyle: { color: COLORS.accent },
+        emphasis: { disabled: true }, data: fairData, z: 4,
+      },
+    ],
+  };
+  S.chart.setOption(option);
+  setText(hint, chartHint());
+}
+function renderDetail(flash) {
+  if (S.detailHeaderCid !== S.selected || S.selected == null) {
+    S.detailHeaderCid = S.selected;
+    renderDetailHeader();
+  }
+  renderMarketSelect();
+  renderWindowButtons();
+  if (!S.selected) return;
+  if (S.ladderDirty) { S.ladderDirty = false; renderLadder(); }
+  if (S.tradesDirty) { S.tradesDirty = false; renderTape(); }
+  if (S.needResize && S.chart) { S.chart.resize(); S.needResize = false; }
+  if (S.chartDirty) {
+    if (S.echartsState === "ready" && window.echarts) {
+      S.chartDirty = false;
+      renderChart();
+      if (S.chart && S.needResize) { S.chart.resize(); S.needResize = false; }
+    } else {
+      setText($("chart-hint"), chartHint());
+      if (S.echartsState === "failed") S.chartDirty = false;
+    }
+  }
+}
+function pickMarket(cid, byUser) {
+  if (!cid) return;
+  if (S.selected === cid) {
+    if (byUser) S.userPicked = true;
+    return;
+  }
+  S.selected = cid;
+  if (byUser) S.userPicked = true;
+  S.tradesDirty = true;
+  S.ladderDirty = true;
+  S.detailHeaderCid = null;
+  S.needResize = true;
+  S.selectSig = "";
+  loadFairHistory();
+  requestRender();
+}
+function scrollToDetail() {
+  const d = $("detail");
+  if (!d || d.hidden) return;
+  d.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+}
+
+// ---------- telemetry: events ----------
+function normalizeFeedItems(events, logs) {
+  const out = [];
+  for (const e of events || []) if (e && isNum(e.ts_ms)) out.push({ kind: "event", ts: e.ts_ms, raw: e });
+  for (const l of logs || []) if (l && isNum(l.ts_ms)) out.push({ kind: "log", ts: l.ts_ms, level: String(l.level || "INFO").toUpperCase(), raw: l });
+  out.sort((a, b) => b.ts - a.ts);
+  return out;
+}
+function addFeedItems(items) {
+  if (!items || !items.length) return;
+  S.feedItems = S.feedItems.concat(items).sort((a, b) => b.ts - a.ts).slice(0, 200);
+  S.feedDirty = true;
+}
+function isWarnItem(it) {
+  if (it.kind === "log") return it.level === "WARNING" || it.level === "WARN" || it.level === "ERROR";
+  if (it.kind === "event") {
+    const ev = String(it.raw.event || "");
+    return ev === "disconnected" || ev === "resync_requested";
+  }
+  return false;
+}
+function statusSummary(fields) {
+  if (!fields || typeof fields !== "object") return "";
+  const parts = [];
+  if (fields.pending_rows != null) parts.push("pendentes " + fmt(Number(fields.pending_rows), 0));
+  if (fields.reconnects && typeof fields.reconnects === "object") {
+    const r = fields.reconnects;
+    parts.push("reconexões PM " + fmt(Number(r.polymarket ?? 0), 0) + " · BN " + fmt(Number(r.binance ?? 0), 0) + " · DR " + fmt(Number(r.deribit_failures ?? 0), 0));
+  }
+  if (fields.tracked_markets != null) parts.push("mercados " + fmt(Number(fields.tracked_markets), 0));
+  if (fields.db_size_mb != null) parts.push("banco " + fmt(Number(fields.db_size_mb), 1) + " MB");
+  return parts.join(" · ");
+}
+function summarizeFields(fields, eventName) {
+  if (fields == null) return "";
+  if (typeof fields !== "object") return String(fields);
+  if (eventName === "oracle_recorder_status" || "pending_rows" in fields || "reconnects" in fields) {
+    const s = statusSummary(fields);
+    if (s) return s;
+  }
+  try {
+    const s = JSON.stringify(fields);
+    if (!s) return "";
+    return s.length > 240 ? s.slice(0, 239) + "…" : s;
+  } catch (err) { return ""; }
+}
+function updateStatusFromLine(line) {
+  if (!line || line.event !== "oracle_recorder_status" || !line.fields || typeof line.fields !== "object") return;
+  const ts = isNum(line.ts_ms) ? line.ts_ms : 0;
+  if (S.lastStatusTs != null && ts < S.lastStatusTs) return;
+  S.lastStatusTs = ts;
+  S.lastStatus = line.fields;
+}
+function updateStatusFromLines(lines) {
+  for (const line of lines || []) updateStatusFromLine(line);
+}
+function buildEventRow(it) {
+  const raw = it.raw;
+  if (it.kind === "event") {
+    const ev = String(raw.event || "evento");
+    const cls = ev === "disconnected" || ev === "resync_requested" ? "warn" : "";
+    const msg = el("span", { className: "ev-msg" });
+    msg.append(el("b", null, EVENT_LABELS[ev] || ev));
+    const parts = [];
+    if (raw.asset_id) parts.push("ativo " + String(raw.asset_id));
+    if (raw.condition_id) parts.push("mercado " + String(raw.condition_id));
+    if (raw.detail != null) {
+      let d;
+      if (typeof raw.detail === "string") d = raw.detail;
+      else { try { d = JSON.stringify(raw.detail); } catch (err) { d = String(raw.detail); } }
+      if (d) parts.push(d.length > 160 ? d.slice(0, 159) + "…" : d);
+    }
+    if (parts.length) msg.append(" ", parts.join(" · "));
+    return el("div", { className: "ev " + cls },
+      el("span", { className: "ev-time" }, utcClock(it.ts)),
+      el("span", { className: "ev-tag" }, "feed"),
+      msg);
+  }
+  const level = it.level || "INFO";
+  const cls = level === "ERROR" ? "error" : level === "WARNING" || level === "WARN" ? "warn" : "";
+  const tag = level === "WARN" ? "WARNING" : level;
+  const msg = el("span", { className: "ev-msg" });
+  msg.append(el("b", null, String(raw.event || "log")));
+  const sum = summarizeFields(raw.fields, raw.event);
+  if (sum) msg.append(" ", sum);
+  return el("div", { className: "ev " + cls },
+    el("span", { className: "ev-time" }, utcClock(it.ts)),
+    el("span", { className: "ev-tag" }, tag),
+    msg);
+}
+function renderEventList() {
+  S.feedDirty = false;
+  const root = $("event-list");
+  const items = S.feedItems.filter((it) => !S.onlyWarn || isWarnItem(it)).slice(0, 200);
+  if (!items.length) {
+    root.replaceChildren(el("div", { className: "empty-inline" }, S.onlyWarn ? "nenhum aviso ainda." : "sem eventos ou linhas de log ainda."));
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const it of items) frag.append(buildEventRow(it));
+  root.replaceChildren(frag);
+}
+
+// ---------- telemetry open/close & render ----------
+function renderTelemetry(flash) {
+  updateTelemetryFacts();
+  renderFeeds(serverNow());
+  renderSpots(flash);
+  renderDetail(flash);
+  if (S.feedDirty) renderEventList();
+}
+function setTelemetryOpen(open, persist = true) {
+  if (S.telemetryOpen === open && !open) return;
+  S.telemetryOpen = open;
+  setHidden($("telemetry-body"), !open);
+  $("telemetry-toggle").setAttribute("aria-expanded", String(open));
+  setText($("telemetry-caret"), open ? "▾" : "▸");
+  $("telemetry").classList.toggle("open", open);
+  if (persist) {
+    try { localStorage.setItem(TELEMETRY_KEY, open ? "1" : "0"); } catch (err) {}
+  }
+  if (open) {
+    ensureEcharts();
+    S.chartDirty = true;
+    S.needResize = true;
+    S.feedDirty = true;
+    S.tradesDirty = true;
+    S.ladderDirty = true;
+    S.detailHeaderCid = null;
+    if (!S.paused && !document.hidden) {
+      S.allowFlash = false;
+      renderTelemetry(false);
+      if (S.chart) S.chart.resize();
+    } else {
+      S.renderPending = true;
+    }
+  }
+}
+function readTelemetryPref() {
+  try { return localStorage.getItem(TELEMETRY_KEY) === "1"; } catch (err) { return false; }
+}
+function readShowHedgePref() {
+  try { return localStorage.getItem(SHOW_HEDGE_KEY) === "1"; } catch (err) { return false; }
+}
+
+// ---------- render loop ----------
+function renderAll() {
+  const flash = S.allowFlash;
+  S.allowFlash = false;
+  updateHeader();
+  if (S.verdictDirty) { S.verdictDirty = false; renderVerdict(); }
+  if (S.pnlDirty) { S.pnlDirty = false; renderPnl(); }
+  if (S.oppsDirty) { S.oppsDirty = false; renderOpps(); }
+  if (S.diagDirty) { S.diagDirty = false; renderDiag(); }
+  updatePnlDynamic();
+  renderFallbackTable();
+  if (S.telemetryOpen) renderTelemetry(flash);
+  setText($("foot"), S.dbPath ? "banco: " + S.dbPath + " (aberto em modo somente leitura)" : "aguardando dados do gravador.");
+}
+function renderDynamic() {
+  updateHeader();
+  updatePnlDynamic();
+  if (!S.telemetryOpen) return;
+  updateTelemetryFacts();
+  const nowS = serverNow();
+  renderFeedAges(nowS);
+}
+function requestRender() {
+  S.renderPending = true;
+  if (S.paused || document.hidden) return;
+  if (rafId) return;
+  rafId = requestAnimationFrame(() => {
+    rafId = 0;
+    S.renderPending = false;
+    renderAll();
+  });
+}
+function rerenderQuiet() {
+  S.allowFlash = false;
+  requestRender();
+}
+function tick() {
+  if (S.paused || document.hidden) return;
+  renderDynamic();
+}
+function onVisibility() {
+  if (document.hidden) return;
+  if (!S.paused) {
+    S.allowFlash = false;
+    requestRender();
+    flushPerspectivePending();
+  }
+}
+function togglePause() {
+  S.paused = !S.paused;
+  $("pause").setAttribute("aria-pressed", String(S.paused));
+  setText($("pause"), S.paused ? "Retomar" : "Pausar");
+  $("pause")._lastText = S.paused ? "Retomar" : "Pausar";
+  $("paused-flag").hidden = !S.paused;
+  if (!S.paused) {
+    S.allowFlash = false;
+    S.spotDirty = true;
+    S.tradesDirty = true;
+    S.feedDirty = S.feedDirty || S.telemetryOpen;
+    S.chartDirty = true;
+    S.needResize = true;
+    const key = liveMoneyKey(S.liveMoney);
+    if (key !== S.oppsKey) { S.oppsKey = key; S.oppsDirty = true; }
+    requestRender();
+    flushPerspectivePending();
+  }
+}
+
+// ---------- data handlers ----------
+function estimateNewest(msg) {
+  const n = {};
+  const upd = (key, ts) => {
+    if (!isNum(ts)) return;
+    if (n[key] == null || ts > n[key]) n[key] = ts;
+  };
+  for (const f of Object.values(msg.fair || {})) if (f) upd("fair_values", f.ts_ms);
+  for (const b of Object.values(msg.books || {})) if (b) upd("book_snapshots", b.ts_ms);
+  for (const d of Object.values(msg.deribit || {})) if (d) upd("deribit_iv", isNum(d.ts_ms) ? d.ts_ms : d.recv_ms);
+  for (const s of Object.values(msg.spot || {})) {
+    if (!s) continue;
+    upd("binance_book", s.recv_ms);
+    upd("binance_trade", s.last_trade_ms);
+    if (isNum(s.kline_open_ms)) upd("binance_kline", s.kline_open_ms + 60000);
+  }
+  for (const t of msg.trades || []) if (t) upd("trades", t.ts_ms);
+  for (const e of msg.events || []) if (e) upd("feed_events", e.ts_ms);
+  S.newest = n;
+  for (const f of FEEDS) if (S.newest[f.key] == null) S.newest[f.key] = null;
+}
+function adoptDefaultLatency(money) {
+  if (S.latencyTouched || !money) return;
+  const d = String(money.default_latency || "");
+  if (d === "100" || d === "15") S.latency = d;
+}
+function onHello(msg) {
+  noteServerTime(msg.server_ms);
+  S.hello = true;
+  S.dbPath = typeof msg.db_path === "string" ? msg.db_path : null;
+  S.session = msg.session || null;
+  const prevMarked = S.pnlHasMarked;
+  S.money = msg.money || null;
+  S.pnlHasMarked = moneyHasMarked(S.money);
+  adoptDefaultLatency(S.money);
+  S.verdictDirty = true;
+  S.pnlDirty = true;
+  S.diagDirty = true;
+  S.oppsKey = null;
+  applyLiveMoney(msg.live_money || null);
+  S.totals = msg.totals || {};
+  S.dbBytes = isNum(msg.db_bytes) ? msg.db_bytes : null;
+  S.walBytes = isNum(msg.wal_bytes) ? msg.wal_bytes : null;
+  S.fair = new Map(Object.entries(msg.fair || {}));
+  S.books = new Map(Object.entries(msg.books || {}));
+  S.spot = new Map(Object.entries(msg.spot || {}));
+  S.deribit = new Map(Object.entries(msg.deribit || {}));
+  S.marketMap = new Map();
+  setMarketsInternal(msg.markets || []);
+  S.spark = {};
+  S.samples = {};
+  S.localTotals = {};
+  estimateNewest(msg);
+  S.trades = (Array.isArray(msg.trades) ? msg.trades : []).slice().sort((a, b) => (b.ts_ms || 0) - (a.ts_ms || 0)).slice(0, 400);
+  S.tradesDirty = true;
+  S.feedItems = normalizeFeedItems(msg.events || [], msg.log || []).slice(0, 200);
+  S.feedDirty = true;
+  S.lastStatus = null;
+  S.lastStatusTs = null;
+  updateStatusFromLines(msg.log || []);
+  S.lastBatchLocalMs = Date.now();
+  S.lastBatchServerMs = isNum(msg.server_ms) ? msg.server_ms : Date.now();
+  S.stale = false;
+  S.spotSeries = new Map();
+  if (S.selected && !S.marketMap.has(S.selected) && !findLiveMoneyRow(S.selected)) {
+    S.selected = null;
+    S.userPicked = false;
+  }
+  ensureSelection(serverNow());
+  loadAllSpotHistories();
+  if (S.selected) loadFairHistory();
+  else { S.detail = emptyDetail(); S.chartDirty = true; S.selectSig = ""; }
+  S.detailHeaderCid = null;
+  S.ladderDirty = true;
+  S.fallbackTableDirty = true;
+  S.allowFlash = false;
+  setConn("live");
+  if (prevMarked !== S.pnlHasMarked && PS.state === "ready" && PS.viewer2) {
+    PS.viewer2.restore(d3Preset(PS.preset, S.latency, S.pnlHasMarked, S.showHedge)).catch(() => {});
+  }
+  if (msg.money) queuePnlApply(msg.money, true);
+  else { PS.pnlPending = { clearOnly: true, status: "empty" }; flushPnl(); }
+  requestRender();
+}
+function onBatch(msg) {
+  noteServerTime(msg.server_ms);
+  const recv = Date.now();
+  S.lastBatchLocalMs = recv;
+  S.lastBatchServerMs = isNum(msg.server_ms) ? msg.server_ms : recv;
+  if (msg.session) S.session = msg.session;
+  if (msg.totals) S.totals = msg.totals;
+  if (isNum(msg.db_bytes)) S.dbBytes = msg.db_bytes;
+  if (isNum(msg.wal_bytes)) S.walBytes = msg.wal_bytes;
+  if (msg.lag_ms && isNum(msg.lag_ms.min) && isNum(msg.lag_ms.max)) S.lag = msg.lag_ms;
+  const isStale = msg.stale === true;
+  S.stale = isStale;
+  const counts = msg.counts || {};
+  const newest = msg.newest_ms || {};
+  let totalN = 0;
+  for (const f of FEEDS) {
+    const n = Number(counts[f.key] || 0);
+    if (!Number.isFinite(n)) continue;
+    totalN += n;
+    if (!isStale) pushSample(f.key, recv, n);
+    let arr = S.spark[f.key];
+    if (!arr) arr = S.spark[f.key] = [];
+    arr.push(n);
+    if (arr.length > 60) arr.shift();
+    const nm = newest[f.key];
+    if (isNum(nm)) S.newest[f.key] = S.newest[f.key] == null ? nm : Math.max(S.newest[f.key], nm);
+    S.localTotals[f.key] = (S.localTotals[f.key] || 0) + n;
+  }
+  if (!isStale) pushSample("__total", recv, totalN);
+  if (Array.isArray(msg.markets)) setMarketsInternal(msg.markets);
+  if (msg.fair) for (const [cid, v] of Object.entries(msg.fair)) S.fair.set(cid, v);
+  if (msg.books) for (const [cid, v] of Object.entries(msg.books)) S.books.set(cid, v);
+  if (msg.spot) for (const [sym, v] of Object.entries(msg.spot)) S.spot.set(sym, v);
+  if (msg.deribit) for (const [asset, v] of Object.entries(msg.deribit)) S.deribit.set(asset, v);
+  if (Array.isArray(msg.trades) && msg.trades.length) {
+    const nt = msg.trades.slice().sort((a, b) => (b.ts_ms || 0) - (a.ts_ms || 0));
+    S.trades = nt.concat(S.trades).slice(0, 400);
+    S.tradesDirty = true;
+  }
+  if (Array.isArray(msg.events) && msg.events.length) addFeedItems(normalizeFeedItems(msg.events, []));
+  if (msg.live_money) applyLiveMoney(msg.live_money);
+  const nowS = serverNow();
+  const changed = ensureSelection(nowS);
+  if (changed) {
+    S.tradesDirty = true;
+    S.ladderDirty = true;
+    S.detailHeaderCid = null;
+    S.needResize = true;
+    S.selectSig = "";
+    loadFairHistory();
+  }
+  const sel = S.selected;
+  if (sel && ((msg.books && Object.prototype.hasOwnProperty.call(msg.books, sel))
+    || (msg.fair && Object.prototype.hasOwnProperty.call(msg.fair, sel)))) {
+    S.ladderDirty = true;
+  }
+  if (msg.fair_points && S.selected && msg.fair_points[S.selected]) appendDetailLive(S.selected, msg.fair_points[S.selected]);
+  if (msg.spot_points && typeof msg.spot_points === "object") {
+    for (const [sym, rows] of Object.entries(msg.spot_points)) {
+      if (!Array.isArray(rows) || !rows.length) continue;
+      let entry = S.spotSeries.get(sym);
+      if (!entry) {
+        entry = { points: [], buffer: [], loaded: false, loading: true, error: null };
+        S.spotSeries.set(sym, entry);
+        loadSpotHistory(sym);
+      }
+      const sorted = rows.filter((r) => Array.isArray(r) && isNum(r[0]) && isNum(r[1])).sort((a, b) => a[0] - b[0]);
+      for (const r of sorted) {
+        const p = [r[0], r[1]];
+        if (entry.loaded) appendSeriesPoint(entry.points, p);
+        else entry.buffer.push(p);
+      }
+      if (entry.loaded) trimSpotSeries(sym);
+    }
+    S.spotDirty = true;
+  }
+  S.allowFlash = !S.paused && !isStale;
+  requestRender();
+}
+function onMoney(msg) {
+  if (!msg || typeof msg !== "object") return;
+  S.money = msg;
+  const prevMarked = S.pnlHasMarked;
+  const nowMarked = moneyHasMarked(msg);
+  if (nowMarked !== prevMarked) {
+    S.pnlHasMarked = nowMarked;
+    if (PS.state === "ready" && PS.viewer2) {
+      PS.viewer2.restore(d3Preset(PS.preset, S.latency, S.pnlHasMarked, S.showHedge)).catch((err) => console.warn("preset do gráfico", err));
+    }
+  }
+  adoptDefaultLatency(msg);
+  S.verdictDirty = true;
+  S.pnlDirty = true;
+  S.diagDirty = true;
+  if (msg.status === "empty") queuePnlApply(msg, false);
+  else if (msg.pnl_rows != null) queuePnlApply(msg, false);
+  requestRender();
+}
+function onLiveMoney(msg) {
+  if (!msg || typeof msg !== "object") return;
+  applyLiveMoney(msg);
+  requestRender();
+}
+function onLog(msg) {
+  const lines = Array.isArray(msg.lines) ? msg.lines : [];
+  if (!lines.length) return;
+  updateStatusFromLines(lines);
+  addFeedItems(normalizeFeedItems([], lines));
+  requestRender();
+}
+function onPing(msg) {
+  if (msg) noteServerTime(msg.server_ms);
+}
+
+// ---------- transport ----------
+async function getJson(path, params) {
+  const query = new URLSearchParams(params || {});
+  const response = await fetch(path + (query.size ? "?" + query : ""), { cache: "no-store" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(typeof body.detail === "string" ? body.detail : "HTTP " + response.status);
+  }
+  return response.json();
+}
+function connect() {
+  let es;
+  try {
+    es = new EventSource("/api/live/stream");
+  } catch (err) {
+    setConn("reconnecting");
+    return;
+  }
+  es.addEventListener("hello", (ev) => {
+    try { onHello(JSON.parse(ev.data)); } catch (err) { console.warn("evento hello inválido", err); }
+  });
+  es.addEventListener("batch", (ev) => {
+    try { onBatch(JSON.parse(ev.data)); } catch (err) { console.warn("evento batch inválido", err); }
+  });
+  es.addEventListener("money", (ev) => {
+    try { onMoney(JSON.parse(ev.data)); } catch (err) { console.warn("evento money inválido", err); }
+  });
+  es.addEventListener("live_money", (ev) => {
+    try { onLiveMoney(JSON.parse(ev.data)); } catch (err) { console.warn("evento live_money inválido", err); }
+  });
+  es.addEventListener("log", (ev) => {
+    try { onLog(JSON.parse(ev.data)); } catch (err) { console.warn("evento log inválido", err); }
+  });
+  es.addEventListener("ping", (ev) => {
+    try { onPing(JSON.parse(ev.data)); } catch (err) {}
+  });
+  es.onopen = () => { setConn(S.hello ? "reconnecting" : "connecting"); };
+  es.onerror = () => { setConn("reconnecting"); };
+}
+
+// ---------- init ----------
+function init() {
+  COLORS.ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+  COLORS.ink2 = getComputedStyle(document.documentElement).getPropertyValue("--ink-2").trim();
+  COLORS.ink3 = getComputedStyle(document.documentElement).getPropertyValue("--ink-3").trim();
+  COLORS.axis = getComputedStyle(document.documentElement).getPropertyValue("--axis").trim();
+  COLORS.grid = getComputedStyle(document.documentElement).getPropertyValue("--grid").trim();
+  COLORS.raised = getComputedStyle(document.documentElement).getPropertyValue("--raised").trim();
+  COLORS.accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  COLORS.bid = getComputedStyle(document.documentElement).getPropertyValue("--bid").trim();
+  COLORS.ask = getComputedStyle(document.documentElement).getPropertyValue("--ask").trim();
+  COLORS.mid = getComputedStyle(document.documentElement).getPropertyValue("--mid").trim();
+  COLORS.spread = getComputedStyle(document.documentElement).getPropertyValue("--spread").trim();
+  COLORS.mono = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
+  buildFeeds();
+  buildWindowButtons();
+  // top controls
+  $("latency-seg").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-lat]");
+    if (!btn) return;
+    const lat = btn.getAttribute("data-lat");
+    if (lat === S.latency) return;
+    S.latency = lat;
+    S.latencyTouched = true;
+    updateLatencyButtons();
+    S.pnlDirty = true;
+    requestRender();
+    if (PS.state === "ready" && PS.viewer2) {
+      PS.viewer2.restore({ filter: latencyFilter(lat) }).catch((err) => console.warn("filtro de latência", err));
+    }
+  });
+  const input = $("capital-input");
+  let capitalJustFocused = false;
+  input.addEventListener("input", () => {
+    S.capitalDirty = true;
+    S.capitalError = "";
+    S.capitalConfirmValue = null;
+    renderCapitalConfirm();
+    renderCapitalMsg();
+  });
+  input.addEventListener("focus", () => {
+    input.select();
+    capitalJustFocused = true;
+    setTimeout(() => { capitalJustFocused = false; }, 120);
+  });
+  input.addEventListener("mouseup", (ev) => {
+    if (capitalJustFocused) ev.preventDefault();
+  });
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); confirmCapital(); input.blur(); }
+  });
+  input.addEventListener("blur", () => { confirmCapital(); });
+  $("capital-confirm").addEventListener("click", () => {
+    const val = S.capitalConfirmValue;
+    if (val == null) return;
+    S.capitalConfirmValue = null;
+    renderCapitalConfirm();
+    S.capitalError = "";
+    renderCapitalMsg();
+    commitCapital(val);
+  });
+  // perspective controls
+  $("only-actionable").addEventListener("click", () => {
+    PS.onlyActionable = !PS.onlyActionable;
+    $("only-actionable").setAttribute("aria-pressed", String(PS.onlyActionable));
+    if (PS.state === "ready" && PS.viewer1) {
+      PS.viewer1.restore({ filter: PS.onlyActionable ? [["acionavel", "==", true]] : [] })
+        .catch((err) => console.warn("filtro de acionáveis", err));
+    }
+  });
+  $("restore-view").addEventListener("click", () => {
+    PS.onlyActionable = false;
+    $("only-actionable").setAttribute("aria-pressed", "false");
+    if (PS.state === "ready" && PS.viewer1) {
+      restoreDatagridPreset(PS.viewer1).catch((err) => console.warn("restaurar visão", err));
+    }
+  });
+  $("d3-presets").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-preset]");
+    if (!btn) return;
+    const kind = btn.getAttribute("data-preset");
+    PS.preset = kind;
+    for (const b of $("d3-presets").children) b.setAttribute("aria-pressed", String(b === btn));
+    updateCurveLegend();
+    if (PS.state === "ready" && PS.viewer2) {
+      PS.viewer2.restore(d3Preset(kind, S.latency, S.pnlHasMarked, S.showHedge)).catch((err) => console.warn("preset do gráfico", err));
+    }
+  });
+  $("show-hedge").addEventListener("click", () => {
+    S.showHedge = !S.showHedge;
+    $("show-hedge").setAttribute("aria-pressed", String(S.showHedge));
+    try { localStorage.setItem(SHOW_HEDGE_KEY, S.showHedge ? "1" : "0"); } catch (err) {}
+    if (PS.state === "ready" && PS.viewer2) {
+      PS.viewer2.restore(d3Preset(PS.preset, S.latency, S.pnlHasMarked, S.showHedge)).catch((err) => console.warn("alternar hedge", err));
+    }
+  });
+  for (const btn of document.querySelectorAll("[data-retry]")) {
+    btn.addEventListener("click", () => {
+      if (PS.state === "loading" || PS.state === "ready") return;
+      PS.state = "idle";
+      initPerspective();
+    });
+  }
+  // telemetry controls
+  $("telemetry-toggle").addEventListener("click", () => setTelemetryOpen(!S.telemetryOpen));
+  $("market-select").addEventListener("change", (ev) => {
+    const cid = ev.target.value;
+    if (cid) pickMarket(cid, true);
+  });
+  $("only-warn").addEventListener("click", () => {
+    S.onlyWarn = !S.onlyWarn;
+    $("only-warn").setAttribute("aria-pressed", String(S.onlyWarn));
+    S.feedDirty = true;
+    requestRender();
+  });
+  $("pause").addEventListener("click", togglePause);
+  document.addEventListener("visibilitychange", onVisibility);
+  S.showHedge = readShowHedgePref();
+  $("show-hedge").setAttribute("aria-pressed", String(S.showHedge));
+  renderAll();
+  if (readTelemetryPref()) setTelemetryOpen(true, false);
+  setInterval(tick, 250);
+  connect();
+  initPerspective();
+}
+init();
+</script>
+</body>
+</html>
